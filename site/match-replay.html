@@ -75,6 +75,43 @@ try {
       + esc(m.toss_winner + ' won the toss and chose to ' + m.toss_decision + '.') + (m.player_of_match ? ' Player of the match: ' + esc(m.player_of_match) + '.' : '') + '</p>';
   }
 
+ // Batting scorecard for every innings of the match, in batting order.
+  async function batting(id) {
+    return q(`WITH m AS (SELECT * FROM balls WHERE match_id = '${id}'),
+      seen AS (SELECT innings, batter_id AS id, batter AS name, n * 2 AS pos FROM m
+               UNION ALL SELECT innings, non_striker_id, non_striker, n * 2 + 1 FROM m),
+      lineup AS (SELECT innings, id, ANY_VALUE(name) AS name, MIN(pos) AS pos FROM seen GROUP BY innings, id),
+      stats AS (SELECT innings, batter_id AS id, SUM(batter_runs) AS runs, COUNT(*) FILTER (WHERE wides = 0) AS balls,
+                COUNT(*) FILTER (WHERE batter_runs = 4 AND NOT non_boundary) AS fours,
+                COUNT(*) FILTER (WHERE batter_runs = 6 AND NOT non_boundary) AS sixes FROM m GROUP BY innings, batter_id),
+      outs AS (SELECT innings, player_out_id AS id, ANY_VALUE(wicket_kind) AS kind, ANY_VALUE(fielders) AS fielders,
+               ANY_VALUE(bowler) AS bowler FROM m WHERE COALESCE(player_out_id, '') <> '' GROUP BY innings, player_out_id)
+      SELECT l.innings, l.id, l.name, CAST(COALESCE(s.runs, 0) AS INT) AS runs, CAST(COALESCE(s.balls, 0) AS INT) AS balls,
+        CAST(COALESCE(s.fours, 0) AS INT) AS fours, CAST(COALESCE(s.sixes, 0) AS INT) AS sixes, o.kind, o.fielders, o.bowler
+      FROM lineup l LEFT JOIN stats s USING (innings, id) LEFT JOIN outs o USING (innings, id)
+      ORDER BY l.innings, l.pos`);
+  }
+  function howOut(b) {
+    const f = (b.fielders || '').replace(/;/g, '/'), w = b.bowler;
+    switch (b.kind || '') {
+      case '': return 'not out';
+      case 'caught': return 'c ' + f + ' b ' + w;
+      case 'caught and bowled': return 'c & b ' + w;
+      case 'bowled': return 'b ' + w;
+      case 'lbw': return 'lbw b ' + w;
+      case 'stumped': return 'st ' + f + ' b ' + w;
+      case 'run out': return 'run out' + (f ? ' (' + f + ')' : '');
+      case 'hit wicket': return 'hit wicket b ' + w;
+      default: return b.kind;
+    }
+  }
+  function battingTable(rows) {
+    return '<table><tr><th class="l">Batter</th><th class="l">How out</th><th>Runs</th><th>Balls</th><th>4s</th><th>6s</th><th>Strike rate</th></tr>'
+      + rows.map(b => '<tr><td class="l">' + link(b.id, b.name) + '</td><td class="l muted">' + esc(howOut(b)) + '</td><td><b>' + b.runs + '</b></td><td>'
+        + b.balls + '</td><td>' + b.fours + '</td><td>' + b.sixes + '</td><td>' + (b.balls ? (100 * b.runs / b.balls).toFixed(1) : '–') + '</td></tr>').join('')
+      + '</table>';
+  }
+
   async function showMatch() {
     const id = mSel.value;
     let html = await summary(id);
@@ -82,11 +119,11 @@ try {
         CAST(COUNT(*) FILTER (WHERE wicket AND wicket_kind <> 'retired hurt') AS INT) AS wkts,
         CAST(COUNT(*) FILTER (WHERE legal) AS INT) AS balls, CAST(SUM(extras) AS INT) AS extras
       FROM balls WHERE match_id = '${id}' GROUP BY innings, batting_team ORDER BY innings`);
-    // STEP 2 (data)
+      const bat = await batting(id);
     // STEP 3 (data)
     for (const inn of inns) {
       html += '<h2>' + esc(inn.batting_team) + ': ' + inn.runs + '/' + inn.wkts + ' (' + overs(inn.balls) + ' overs)</h2>';
-      // STEP 2 (table)
+         html += battingTable(bat.filter(b => b.innings === inn.innings)) + '<p class="muted">Extras: ' + inn.extras + '</p>';
       // STEP 3 (table)
     }
     // STEP 4
@@ -102,3 +139,4 @@ try {
 </script>
 </body>
 </html>
+ 
