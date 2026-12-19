@@ -64,8 +64,65 @@ const totals = Object.entries(runningTotals)
 const matchesPlayed = id => ((D.players[id] || {}).su || [])
   .filter(e => e[0] === Number(sel.value))
   .reduce((s, e) => s + e[2], 0);
-      out.innerHTML = '<p class="muted">' + r.matches.length + ' matches in ' + sel.value + '.</p><table><tr><th class="l">Rank</th><th class="l">Player</th><th>' + race + '</th><th>Matches played</th></tr>'
-  + totals.map(([id, t], i) => '<tr><td class="l">' + (i + 1) + '</td><td class="l">' + name(id) + '</td><td>' + t + '</td><td>' + matchesPlayed(id) + '</td></tr>').join('') + '</table>';
+      // Select the top 5 players for the chart.
+const top5 = totals.slice(0, 5);
+
+const width = 700;
+const height = 320;
+const left = 55;
+const right = 20;
+const top = 25;
+const bottom = 45;
+
+const maxValue = Math.max(
+  1,
+  ...top5.flatMap(([id]) => runningTotals[id])
+);
+
+const x = i => left + i * (width - left - right) /
+  Math.max(1, r.matches.length - 1);
+
+const y = value => height - bottom -
+  value * (height - top - bottom) / maxValue;
+
+const colors = ['#2563eb', '#dc2626', '#16a34a', '#9333ea', '#ea580c'];
+
+const chartLines = top5.map(([id], i) => {
+  const values = runningTotals[id];
+
+  const points = values.map((value, j) =>
+    `${x(j)},${y(value)}`
+  ).join(' ');
+
+  return `<polyline points="${points}" fill="none"
+    stroke="${colors[i]}" stroke-width="2.5"
+    stroke-linejoin="round" stroke-linecap="round" />`;
+}).join('');
+
+const legend = top5.map(([id], i) =>
+  `<span style="color:${colors[i]};margin-right:15px">
+    ● ${name(id)}
+  </span>`
+).join('');
+
+out.innerHTML =
+  '<p class="muted">' + r.matches.length + ' matches in ' + sel.value + '.</p>' +
+  '<table><tr><th class="l">Rank</th><th class="l">Player</th><th>' + race +
+  '</th><th>Matches played</th></tr>' +
+  totals.map(([id, t], i) =>
+    '<tr><td class="l">' + (i + 1) + '</td><td class="l">' +
+    name(id) + '</td><td>' + t + '</td><td>' +
+    matchesPlayed(id) + '</td></tr>'
+  ).join('') + '</table>' +
+  '<h2>Top 5 players - Season progress</h2>' +
+  '<div style="overflow-x:auto">' +
+  `<svg viewBox="0 0 ${width} ${height}" width="100%" style="min-width:500px">` +
+  `<line x1="${left}" y1="${top}" x2="${left}" y2="${height-bottom}" stroke="currentColor"/>` +
+  `<line x1="${left}" y1="${height-bottom}" x2="${width-right}" y2="${height-bottom}" stroke="currentColor"/>` +
+  chartLines +
+  `<text x="${width/2}" y="${height-8}" text-anchor="middle" fill="currentColor">Match number</text>` +
+  `<text x="15" y="${height/2}" fill="currentColor" transform="rotate(-90 15 ${height/2})" text-anchor="middle">${race}</text>` +
+  '</svg></div><p>' + legend + '</p>';
     }
     sel.onchange = show; document.getElementById('race').onchange = show; show();
   });
