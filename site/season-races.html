@@ -122,7 +122,33 @@ out.innerHTML =
   chartLines +
   `<text x="${width/2}" y="${height-8}" text-anchor="middle" fill="currentColor">Match number</text>` +
   `<text x="15" y="${height/2}" fill="currentColor" transform="rotate(-90 15 ${height/2})" text-anchor="middle">${race}</text>` +
-  '</svg></div><p>' + legend + '</p>';
+  '</svg></div><p>' + legend + '</p>' +
+'<h2>Race leader by match</h2>' +
+'<label>Match number: <span id="matchNumber">' + r.matches.length + '</span></label>' +
+'<input type="range" id="matchSlider" min="0" max="' + (r.matches.length - 1) + '" value="' + (r.matches.length - 1) + '" style="width:100%">' +
+'<div id="matchLeader" class="muted"></div>';
+// Update the race leader when the match slider changes.
+const slider = document.getElementById('matchSlider');
+
+function updateLeader() {
+  const matchIndex = Number(slider.value);
+
+  const standings = Object.entries(runningTotals)
+    .map(([id, values]) => [id, values[matchIndex] || 0])
+    .sort((a, b) => b[1] - a[1]);
+
+  const leader = standings[0];
+
+  document.getElementById('matchNumber').textContent = matchIndex + 1;
+
+  document.getElementById('matchLeader').innerHTML =
+    '<h3>Leading after Match ' + (matchIndex + 1) + '</h3>' +
+    '<p><b>' + name(leader[0]) + '</b> is leading with ' +
+    leader[1] + ' ' + race + '.</p>';
+}
+
+slider.addEventListener('input', updateLeader);
+updateLeader();
     }
     sel.onchange = show; document.getElementById('race').onchange = show; show();
   });
