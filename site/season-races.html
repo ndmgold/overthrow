@@ -37,8 +37,29 @@
     function show() {
       const r = races[sel.value], race = document.getElementById('race').value;
       // Starting point: season totals for the top 10. Replace this with the running totals, chart and slider above.
-      const totals = Object.entries(r[race]).map(([id, xs]) => [id, xs.reduce((s, x) => s + x[1], 0)])
-        .sort((a, b) => b[1] - a[1]).slice(0, 10);
+      // Calculate each player's running total after every match.
+const runningTotals = {};
+
+for (const [id, entries] of Object.entries(r[race])) {
+  const matchTotals = Array(r.matches.length).fill(0);
+
+  for (const [matchIndex, value] of entries) {
+    matchTotals[matchIndex] += value;
+  }
+
+  let cumulative = 0;
+
+  runningTotals[id] = matchTotals.map(value => {
+    cumulative += value;
+    return cumulative;
+  });
+}
+
+// Get final season totals for the existing top 10 table.
+const totals = Object.entries(runningTotals)
+  .map(([id, values]) => [id, values[values.length - 1] || 0])
+  .sort((a, b) => b[1] - a[1])
+  .slice(0, 10);
       out.innerHTML = '<p class="muted">' + r.matches.length + ' matches in ' + sel.value + '.</p><table><tr><th class="l">#</th><th class="l">Player</th><th>' + race + '</th></tr>'
         + totals.map(([id, t], i) => '<tr><td class="l">' + (i + 1) + '</td><td class="l">' + name(id) + '</td><td>' + t + '</td></tr>').join('') + '</table>';
     }
