@@ -15,13 +15,7 @@
     <label>Race <select id="race"><option value="runs">Orange Cap (runs)</option><option value="wickets">Purple Cap (wickets)</option></select></label>
   </div>
   <div id="out"></div>
-  <div class="todo"><b>To build (owner: [teammate name])</b><br>
-    1. For the chosen season and race, add up each player's total after every match (a running total).<br>
-    2. Show the top 10 at the end of the season as a table: rank, player, total, matches played.<br>
-    3. Draw a line chart of the top 5 players' running totals across the season's matches (x = match number, y = total).<br>
-    4. Add a slider for match number, so you can see who led the race at any point in the season.<br>
-    5. Make each player name link to their profile: <code>index.html#p-PLAYER_ID</code>.
-  </div>
+  
 </main>
 <script>
 {
@@ -69,7 +63,7 @@ const top5 = totals.slice(0, 5);
 
 const width = 700;
 const height = 320;
-const left = 55;
+const left = 75;
 const right = 20;
 const top = 25;
 const bottom = 45;
@@ -105,9 +99,15 @@ const legend = top5.map(([id], i) =>
   </span>`
 ).join('');
 
+const yTicks = [0, 0.25, 0.5, 0.75, 1].map(f => {
+  const v = Math.round(maxValue * f);
+  return `<line x1="${left - 5}" y1="${y(v)}" x2="${left}" y2="${y(v)}" stroke="currentColor"/>` +
+         `<text x="${left - 9}" y="${y(v) + 4}" text-anchor="end" font-size="12" fill="currentColor">${v}</text>`;
+}).join('');
+
 out.innerHTML =
   '<p class="muted">' + r.matches.length + ' matches in ' + sel.value + '.</p>' +
-  '<table><tr><th class="l">Rank</th><th class="l">Player</th><th>' + race +
+  '<table><tr><th class="l">Rank</th><th class="l">Player</th><th>' + (race === 'runs' ? 'Runs' : 'Wickets') +
   '</th><th>Matches played</th></tr>' +
   totals.map(([id, t], i) =>
     '<tr><td class="l">' + (i + 1) + '</td><td class="l">' +
@@ -120,9 +120,9 @@ out.innerHTML =
   `<svg viewBox="0 0 ${width} ${height}" width="100%" style="min-width:500px">` +
   `<line x1="${left}" y1="${top}" x2="${left}" y2="${height-bottom}" stroke="currentColor"/>` +
   `<line x1="${left}" y1="${height-bottom}" x2="${width-right}" y2="${height-bottom}" stroke="currentColor"/>` +
-  chartLines +
+  yTicks +chartLines +
   `<text x="${width/2}" y="${height-8}" text-anchor="middle" fill="currentColor">Match number</text>` +
-  `<text x="15" y="${height/2}" fill="currentColor" transform="rotate(-90 15 ${height/2})" text-anchor="middle">${race}</text>` +
+  `<text x="15" y="${height/2}" fill="currentColor" transform="rotate(-90 15 ${height/2})" text-anchor="middle">${race === 'runs' ? 'Runs' : 'Wickets'}</text>` +
   '</svg></div><p>' + legend + '</p>' +
 '<h2>Race leader by match</h2>' +
 '<label>Match number: <span id="matchNumber">' + r.matches.length + '</span></label>' +
