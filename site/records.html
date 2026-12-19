@@ -81,6 +81,44 @@ html += top10('Most runs', all.slice().sort((a, b) => b.runs - a.runs), [
   ['Strike rate', r => (100 * r.runs / r.balls).toFixed(1)],
 ]);
 
+// Highest individual scores (each player's best in each season)
+const scores = [];
+for (const [id, p] of Object.entries(P)) {
+  for (const e of p.su || []) if (e[3] > 0) scores.push({ id, score: e[5], notOut: e[6], season: e[0], team: D.teams[e[1]] });
+}
+html += top10('Highest individual scores', scores.sort((a, b) => b.score - a.score), [
+  ['Player', r => link(r.id), true],
+  ['Score', r => r.score + (r.notOut ? '*' : '')],
+  ['Season', r => r.season],
+  ['Team', r => r.team, true],
+]);
+
+// Most hundreds and most fifties
+html += top10('Most hundreds', all.slice().sort((a, b) => b.hundreds - a.hundreds || b.fifties - a.fifties), [
+  ['Player', r => link(r.id), true], ['100s', r => r.hundreds], ['50s', r => r.fifties], ['Innings', r => r.inns],
+]);
+html += top10('Most fifties', all.slice().sort((a, b) => b.fifties - a.fifties || b.hundreds - a.hundreds), [
+  ['Player', r => link(r.id), true], ['50s', r => r.fifties], ['100s', r => r.hundreds], ['Innings', r => r.inns],
+]);
+
+// Best strike rate (minimum 500 balls faced)
+html += top10('Best strike rate (minimum 500 balls)',
+  all.filter(r => r.balls >= 500).sort((a, b) => b.runs / b.balls - a.runs / a.balls), [
+  ['Player', r => link(r.id), true],
+  ['Strike rate', r => (100 * r.runs / r.balls).toFixed(1)],
+  ['Runs', r => r.runs.toLocaleString('en-IN')],
+  ['Balls', r => r.balls.toLocaleString('en-IN')],
+]);
+
+// Best average (minimum 20 innings)
+html += top10('Best average (minimum 20 innings)',
+  all.filter(r => r.inns >= 20 && r.outs > 0).sort((a, b) => b.runs / b.outs - a.runs / a.outs), [
+  ['Player', r => link(r.id), true],
+  ['Average', r => (r.runs / r.outs).toFixed(1)],
+  ['Runs', r => r.runs.toLocaleString('en-IN')],
+  ['Innings', r => r.inns],
+]);
+
 out.innerHTML = html;
   });
 }
