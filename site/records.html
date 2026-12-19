@@ -119,6 +119,47 @@ html += top10('Best average (minimum 20 innings)',
   ['Innings', r => r.inns],
 ]);
 
+html += '<h2>Bowling records</h2>';
+
+// Most wickets
+html += top10('Most wickets', all.slice().sort((a, b) => b.wkts - a.wkts), [
+  ['Player', r => link(r.id), true],
+  ['Wickets', r => r.wkts],
+  ['Overs', r => overs(r.bballs)],
+  ['Economy', r => (6 * r.conceded / r.bballs).toFixed(2)],
+]);
+
+// Best figures in an innings (each player's best in each season)
+const figures = [];
+for (const [id, p] of Object.entries(P)) {
+  for (const e of p.su || []) if (e[9] > 0 && e[10] > 0) figures.push({ id, w: e[10], r: e[11], season: e[0], team: D.teams[e[1]] });
+}
+
+html += top10('Best bowling figures', figures.sort((a, b) => b.w - a.w || a.r - b.r), [
+  ['Player', r => link(r.id), true],
+  ['Figures', r => r.w + '/' + r.r],
+  ['Season', r => r.season],
+  ['Team', r => r.team, true],
+]);
+
+// Best economy (minimum 1,000 balls bowled)
+html += top10('Best economy (minimum 1,000 balls)',
+  all.filter(r => r.bballs >= 1000).sort((a, b) => a.conceded / a.bballs - b.conceded / b.bballs), [
+  ['Player', r => link(r.id), true],
+  ['Economy', r => (6 * r.conceded / r.bballs).toFixed(2)],
+  ['Overs', r => overs(r.bballs)],
+  ['Wickets', r => r.wkts],
+]);
+
+// Best strike rate (minimum 50 wickets): balls per wicket, lower is better
+html += top10('Best bowling strike rate (minimum 50 wickets)',
+  all.filter(r => r.wkts >= 50).sort((a, b) => a.bballs / a.wkts - b.bballs / b.wkts), [
+  ['Player', r => link(r.id), true],
+  ['Balls per wicket', r => (r.bballs / r.wkts).toFixed(1)],
+  ['Wickets', r => r.wkts],
+  ['Economy', r => (6 * r.conceded / r.bballs).toFixed(2)],
+]);
+
 out.innerHTML = html;
   });
 }
