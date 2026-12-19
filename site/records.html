@@ -160,6 +160,24 @@ html += top10('Best bowling strike rate (minimum 50 wickets)',
   ['Economy', r => (6 * r.conceded / r.bballs).toFixed(2)],
 ]);
 
+html += '<h2>Team records</h2>';
+
+const inningsCols = [
+  ['Team', r => r[4], true],
+  ['Score', r => r[7] + '/' + r[8]],
+  ['Overs', r => overs(r[9])],
+  ['Against', r => r[5], true],
+  ['Season', r => r[2]],
+];
+
+// Highest team totals
+html += top10('Highest team totals', TI.rows.slice().sort((a, b) => b[7] - a[7]), inningsCols);
+
+// Lowest team totals
+// Only count innings that were all out or batted the full 20 overs.
+html += top10('Lowest team totals',
+  TI.rows.filter(r => r[8] === 10 || r[9] >= 120).sort((a, b) => a[7] - b[7]), inningsCols);
+
 out.innerHTML = html;
   });
 }
