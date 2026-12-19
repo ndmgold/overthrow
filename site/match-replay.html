@@ -16,13 +16,6 @@
   </div>
   <p id="status" class="muted">Starting the in-browser database (DuckDB-WASM)...</p>
   <div id="out"></div>
-  <div class="todo"><b>To build (owner: [teammate name])</b><br>
-    1. Batting scorecard for each innings: batter, how out, runs, balls, 4s, 6s, strike rate (a wide is not a ball faced).<br>
-    2. Bowling scorecard: bowler, overs, runs conceded (not byes or leg byes), wickets, economy.<br>
-    3. A worm chart: cumulative runs after each over, one line per innings.<br>
-    4. A ball-by-ball log for the chosen over (over number, bowler to batter, runs, wicket).<br>
-    5. Link player names to <code>index.html#p-PLAYER_ID</code>.
-  </div>
 </main>
 <script type="module">
 // Match replay runs SQL straight on data/balls.parquet and data/matches.parquet in the browser,
@@ -145,6 +138,24 @@ try {
     svg += '</svg>';
     return '<h2>Worm chart</h2>' + svg + '<p>' + inns.map((i, k) => `<span style="color:${colors[k % 2]};margin-right:16px">● ${esc(i.batting_team)}</span>`).join('') + '</p>';
   }
+  // Ball-by-ball log for one over.
+  async function ballLog(id) {
+    const inn = document.getElementById('log-inn').value, ov = document.getElementById('log-over').value;
+    const balls = await q(`SELECT over, ball, bowler, batter, batter_runs AS runs, extras, wides, noballs, byes, legbyes,
+        wicket_kind, player_out FROM balls WHERE match_id = '${id}' AND innings = ${Number(inn)} AND over = ${Number(ov)} ORDER BY seq`);
+    document.getElementById('log').innerHTML = '<table><tr><th class="l">Ball</th><th class="l">Bowler to batter</th><th class="l">What happened</th></tr>'
+      + balls.map(b => {
+        const bits = [];
+        if (b.wides) bits.push(b.wides + ' wide' + (b.wides > 1 ? 's' : ''));
+        if (b.noballs) bits.push('no-ball');
+        if (b.byes) bits.push(b.byes + ' bye' + (b.byes > 1 ? 's' : ''));
+        if (b.legbyes) bits.push(b.legbyes + ' leg bye' + (b.legbyes > 1 ? 's' : ''));
+        if (b.runs || !bits.length) bits.unshift(b.runs === 4 ? 'FOUR' : b.runs === 6 ? 'SIX' : b.runs + ' run' + (b.runs === 1 ? '' : 's'));
+        if (b.wicket_kind) bits.push('<b>OUT</b>, ' + esc(b.player_out) + ' ' + esc(b.wicket_kind));
+        return '<tr><td class="l">' + b.over + '.' + b.ball + '</td><td class="l">' + esc(b.bowler + ' to ' + b.batter) + '</td><td class="l">' + bits.join(', ') + '</td></tr>';
+      }).join('') + '</table>';
+  }
+
   async function showMatch() {
     const id = mSel.value;
     let html = await summary(id);
@@ -160,9 +171,15 @@ try {
       html += bowlingTable(bowl.filter(b => b.innings === inn.innings));
     }
     html += await worm(id, inns);
-    // STEP 5 (log)
+    html += '<h2>Ball by ball</h2><div class="filters"><label>Innings <select id="log-inn">'
+      + inns.map(i => '<option value="' + i.innings + '">' + esc(i.batting_team) + '</option>').join('')
+      + '</select></label><label>Over <select id="log-over">'
+      + Array.from({ length: 20 }, (_, o) => '<option value="' + o + '">' + (o + 1) + '</option>').join('')
+      + '</select></label></div><div id="log"></div>';
     out.innerHTML = html;
-    // STEP 5 (controls)
+    document.getElementById('log-inn').onchange = () => ballLog(id);
+    document.getElementById('log-over').onchange = () => ballLog(id);
+    ballLog(id);
   }
 
   sSel.onchange = loadMatches; mSel.onchange = showMatch; loadMatches();
