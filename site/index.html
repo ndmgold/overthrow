@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Overthrow IPL explorer</title>
+<meta name="claude:search" content="A demo of Overthrow, an IPL cricket stats website. Pick filters like season, team, phase and bowling type to get ranked batting or bowling tables, then open player profiles with season charts, phase splits and strike rate by length. Plain blue and white stats-site layout with tables and bar charts.">
+<style>
+  :root { color-scheme:light; --blue:#0C5394; --gold:#B8914A; --ink:#1d2433; --muted:#5d6878; --line:#d5dce6; --tint:#eef3f9; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: "Segoe UI", Calibri, Carlito, Arial, sans-serif; color:var(--ink); background:#fff; font-size:15px; }
+  header { background:var(--blue); color:#fff; padding:0 24px; display:flex; align-items:center; gap:28px; height:56px; }
+  header .logo { font-family: "Bookman Old Style", Georgia, serif; font-size:22px; font-weight:bold; letter-spacing:.3px; }
+  header nav a { color:#dbe6f3; text-decoration:none; margin-right:18px; font-weight:600; }
+  header nav a.on { color:#fff; border-bottom:2px solid var(--gold); padding-bottom:3px; }
+  header .search { margin-left:auto; }
+  header input { padding:7px 10px; border-radius:3px; border:none; width:240px; font-size:14px; }
+  main { max-width:1180px; margin:0 auto; padding:20px 24px 40px; }
+  h1 { font-size:24px; margin:4px 0 4px; color:var(--blue); }
+  h2 { font-size:17px; margin:26px 0 8px; color:var(--blue); }
+  .sub { color:var(--muted); margin:0 0 16px; }
+  .filters { display:flex; flex-wrap:wrap; gap:12px 16px; align-items:flex-end; padding:14px; border:1px solid var(--line); background:var(--tint); }
+  .filters label { display:flex; flex-direction:column; font-size:12px; color:var(--muted); font-weight:600; gap:4px; }
+  .filters select, .filters input { padding:6px 8px; border:1px solid #b9c4d3; border-radius:3px; font-size:14px; background:#fff; min-width:90px; }
+  .toggle button { padding:7px 14px; border:1px solid var(--blue); background:#fff; color:var(--blue); font-weight:600; cursor:pointer; font-size:14px; }
+  .toggle button.on { background:var(--blue); color:#fff; }
+  .toggle button:first-child { border-radius:3px 0 0 3px; } .toggle button:last-child { border-radius:0 3px 3px 0; border-left:none; }
+  table { border-collapse:collapse; width:100%; margin-top:14px; font-size:14px; }
+  th, td { border-bottom:1px solid var(--line); padding:6px 8px; text-align:right; white-space:nowrap; }
+  th { background:var(--blue); color:#fff; font-weight:600; position:sticky; top:0; cursor:pointer; }
+  th.sorted { background:#083d6e; }
+  td.l, th.l { text-align:left; }
+  tr:hover td { background:#f6f8fb; }
+  a.pl { color:var(--blue); font-weight:600; text-decoration:none; } a.pl:hover { text-decoration:underline; }
+  .barcell { position:relative; }
+  .barcell span.bar { position:absolute; left:0; top:4px; bottom:4px; background:#dce7f3; z-index:0; }
+  .barcell b { position:relative; z-index:1; font-weight:600; }
+  .muted { color:var(--muted); font-size:13px; }
+  details.sql { margin-top:12px; } details.sql summary { cursor:pointer; color:var(--muted); font-size:13px; }
+  pre { background:#f4f6f9; border:1px solid var(--line); padding:10px 12px; font-size:12.5px; overflow:auto; }
+  .tiles { display:flex; flex-wrap:wrap; gap:10px; }
+  .tile { border:1px solid var(--line); padding:8px 14px; min-width:96px; }
+  .tile .v { font-size:20px; font-weight:700; color:var(--ink); } .tile .k { font-size:12px; color:var(--muted); }
+  .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:10px 34px; }
+  .chart .row { display:flex; align-items:center; gap:8px; margin:5px 0; font-size:13.5px; }
+  .chart .lab { width:130px; text-align:right; color:var(--ink); flex:none; }
+  .chart .track { flex:1; height:18px; position:relative; }
+  .chart .fill { height:100%; background:var(--blue); }
+  .chart .fill.g { background:var(--gold); }
+  .chart .val { width:210px; flex:none; color:var(--muted); }
+  .note { font-size:12.5px; color:var(--muted); margin-top:4px; }
+  .seasonbars { display:flex; align-items:flex-end; gap:4px; height:130px; border-bottom:1px solid var(--line); padding-top:14px; }
+  .seasonbars div { flex:1; background:var(--blue); position:relative; min-width:8px; }
+  .seasonbars div span { position:absolute; top:-16px; left:50%; transform:translateX(-50%); font-size:10.5px; color:var(--muted); }
+  .seasonlabels { display:flex; gap:4px; font-size:10.5px; color:var(--muted); } .seasonlabels div { flex:1; text-align:center; min-width:8px; }
+  .home { padding:30px 0; }
+  footer { border-top:1px solid var(--line); color:var(--muted); font-size:12.5px; padding:14px 24px; text-align:center; }
+  @media (max-width: 760px) { .grid2 { grid-template-columns:1fr; } header { gap:12px; padding:0 12px; } header input { width:140px; } .chart .lab { width:110px; } }
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">Overthrow</div>
+  <nav><a href="#explorer" id="nav-ex">Explorer</a><a href="#players" id="nav-pl">Players</a></nav>
+  <div class="search"><input id="q" list="plist" placeholder="Search a player..." autocomplete="off"><datalist id="plist"></datalist></div>
+</header>
+<main id="app"></main>
+<footer>Overthrow demo build · IPL 2008 to 2026 · Data: CricSheet (ODbL) and ball-level analytics from [analyst's repository name] · Super overs and the voided PBKS v DC match (8 May 2025) are excluded</footer>
+<script id="data" type="application/json"></script>
+<script>
+let D, P, T;
+async function boot() {
+  const raw = document.getElementById('data').textContent.trim();
+  if (raw && raw[0] === '{') D = JSON.parse(raw);
+  else { document.getElementById('app').innerHTML = '<p class="muted">Loading 1,242 matches...</p>'; D = await (await fetch('data.json')).json(); }
+  P = D.players; T = D.teams; init();
+}
+function init() {
+const SHORT = {"Chennai Super Kings":"CSK","Mumbai Indians":"MI","Royal Challengers Bengaluru":"RCB","Kolkata Knight Riders":"KKR",
+  "Sunrisers Hyderabad":"SRH","Rajasthan Royals":"RR","Delhi Capitals":"DC","Punjab Kings":"PBKS","Lucknow Super Giants":"LSG",
+  "Gujarat Titans":"GT","Deccan Chargers":"DCH","Kochi Tuskers Kerala":"KTK","Pune Warriors":"PWI","Rising Pune Supergiant":"RPS","Gujarat Lions":"GL"};
+const ts = i => SHORT[T[i]] || T[i];
+const PH = ['Powerplay (1-6)', 'Middle (7-15)', 'Death (16-20)'];
+const LENL = {YORKER:'Yorker', FULL_TOSS:'Full toss', FULL:'Full', GOOD_LENGTH:'Good length', SHORT_OF_A_GOOD_LENGTH:'Short of a length', SHORT:'Short'};
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const f1 = x => (x == null || !isFinite(x)) ? '–' : x.toFixed(1);
+const f2 = x => (x == null || !isFinite(x)) ? '–' : x.toFixed(2);
+const ov = b => Math.floor(b / 6) + (b % 6 ? '.' + (b % 6) : '');
+const pname = id => P[id] ? P[id].n : id;
+const $ = s => document.querySelector(s);
+const seasons = []; for (let s = D.meta.seasons[0]; s <= D.meta.seasons[1]; s++) seasons.push(s);
+
+// search
+const byName = {};
+Object.entries(P).forEach(([id, p]) => { byName[p.n.toLowerCase()] = id; byName[p.k.toLowerCase()] = id; });
+$('#plist').innerHTML = Object.entries(P).sort((a, b) => a[1].n.localeCompare(b[1].n))
+  .map(([id, p]) => `<option value="${esc(p.n)}">${esc(p.k)}</option>`).join('');
+$('#q').addEventListener('change', e => { const id = byName[e.target.value.trim().toLowerCase()]; if (id) { location.hash = 'p-' + id; e.target.value = ''; } });
+
+// ---------------- Explorer ----------------
+const ST = { mode: 'bat', from: D.meta.seasons[0], to: D.meta.seasons[1], team: -1, phase: -1, vs: -1, min: 100, sort: null };
+const BAT_COLS = [
+  ['r', 'Runs', x => x.r], ['b', 'Balls', x => x.b], ['o', 'Outs', x => x.o], ['avg', 'Average', x => x.o ? x.r / x.o : null, f1],
+  ['sr', 'Strike rate', x => x.b ? 100 * x.r / x.b : null, f1], ['f', '4s', x => x.f], ['s', '6s', x => x.s],
+  ['dot', 'Dot %', x => x.b ? 100 * x.dt / x.b : null, f1], ['bnd', 'Boundary %', x => x.b ? 100 * (x.f + x.s) / x.b : null, f1]];
+const BOWL_COLS = [
+  ['w', 'Wickets', x => x.w], ['b', 'Overs', x => x.b, ov], ['r', 'Runs', x => x.r], ['eco', 'Economy', x => x.b ? 6 * x.r / x.b : null, f2],
+  ['avg', 'Average', x => x.w ? x.r / x.w : null, f1], ['bsr', 'Strike rate', x => x.w ? x.b / x.w : null, f1],
+  ['dot', 'Dot %', x => x.b ? 100 * x.dt / x.b : null, f1], ['bnd', 'Boundaries', x => x.f + x.s]];
+const LOW_BETTER = { eco: 1, avg_bowl: 1, bsr: 1 };
+
+function explorer() {
+  const bat = ST.mode === 'bat';
+  if (!ST.sort) ST.sort = bat ? 'r' : 'w';
+  const cols = bat ? BAT_COLS : BOWL_COLS;
+  const vsOpts = bat ? [[-1, 'All bowling'], [0, 'Pace'], [1, 'Spin']] : [[-1, 'All batters'], [0, 'Right-handers'], [1, 'Left-handers']];
+  const sel = (id, opts, v) => `<select id="${id}">${opts.map(([k, t]) => `<option value="${k}"${k == v ? ' selected' : ''}>${t}</option>`).join('')}</select>`;
+  $('#app').innerHTML = `
+    <h1>Explorer</h1>
+    <p class="sub">Pick your filters and get a ranked table. Click a column to sort, or a name to open the player's profile.</p>
+    <div class="filters">
+      <div class="toggle"><button id="m-bat" class="${bat ? 'on' : ''}">Batting</button><button id="m-bowl" class="${bat ? '' : 'on'}">Bowling</button></div>
+      <label>From ${sel('f-from', seasons.map(s => [s, s]), ST.from)}</label>
+      <label>To ${sel('f-to', seasons.map(s => [s, s]), ST.to)}</label>
+      <label>Team ${sel('f-team', [[-1, 'All teams']].concat(T.map((t, i) => [i, t]).sort((a, b) => a[1].localeCompare(b[1]))), ST.team)}</label>
+      <label>Phase ${sel('f-phase', [[-1, 'All overs']].concat(PH.map((p, i) => [i, p])), ST.phase)}</label>
+      <label>${bat ? 'Against' : 'Bowling to'} ${sel('f-vs', vsOpts, ST.vs)}</label>
+      <label>Min. ${bat ? 'balls faced' : 'balls bowled'} <input id="f-min" type="number" min="0" step="10" value="${ST.min}" style="width:90px"></label>
+    </div>
+    <div id="res"></div>`;
+  $('#m-bat').onclick = () => { ST.mode = 'bat'; ST.sort = null; ST.vs = -1; explorer(); };
+  $('#m-bowl').onclick = () => { ST.mode = 'bowl'; ST.sort = null; ST.vs = -1; explorer(); };
+  [['f-from', 'from'], ['f-to', 'to'], ['f-team', 'team'], ['f-phase', 'phase'], ['f-vs', 'vs'], ['f-min', 'min']].forEach(([id, k]) =>
+    $('#' + id).addEventListener(id === 'f-min' ? 'input' : 'change', e => { ST[k] = +e.target.value; results(); }));
+  results();
+}
+
+function results() {
+  const bat = ST.mode === 'bat', cols = bat ? BAT_COLS : BOWL_COLS;
+  let { from, to } = ST; if (from > to) [from, to] = [to, from];
+  const agg = {};
+  for (const r of (bat ? D.bat : D.bowl)) {
+    if (r[1] < from || r[1] > to) continue;
+    if (ST.team >= 0 && r[2] !== ST.team) continue;
+    if (ST.phase >= 0 && r[3] !== ST.phase) continue;
+    if (ST.vs >= 0 && r[4] !== ST.vs) continue;
+    let a = agg[r[0]];
+    if (!a) a = agg[r[0]] = bat ? { r: 0, b: 0, o: 0, f: 0, s: 0, dt: 0, t: new Set() } : { b: 0, r: 0, w: 0, dt: 0, f: 0, s: 0, t: new Set() };
+    if (bat) { a.r += r[5]; a.b += r[6]; a.o += r[7]; a.f += r[8]; a.s += r[9]; a.dt += r[10]; }
+    else { a.b += r[5]; a.r += r[6]; a.w += r[7]; a.dt += r[8]; a.f += r[9]; a.s += r[10]; }
+    a.t.add(r[2]);
+  }
+  const col = cols.find(c => c[0] === ST.sort) || cols[0];
+  const low = !bat && (col[0] === 'eco' || col[0] === 'avg' || col[0] === 'bsr');
+  let rows = Object.entries(agg).filter(([, a]) => a.b >= ST.min).map(([id, a]) => ({ id, a, v: col[2](a) }))
+    .filter(x => x.v != null);
+  rows.sort((x, y) => low ? x.v - y.v : y.v - x.v);
+  const total = rows.length; rows = rows.slice(0, 50);
+  const maxv = Math.max(...rows.map(x => x.v), 1);
+  const fmt = c => c[3] || (x => x == null ? '–' : x.toLocaleString('en-IN'));
+  const head = `<tr><th class="l">#</th><th class="l">Player</th><th class="l">Team(s)</th>${cols.map(c => `<th data-k="${c[0]}" class="${c[0] === col[0] ? 'sorted' : ''}">${c[1]}${c[0] === col[0] ? (low ? ' ▲' : ' ▼') : ''}</th>`).join('')}</tr>`;
+  const body = rows.map((x, i) => `<tr><td class="l">${i + 1}</td><td class="l"><a class="pl" href="#p-${x.id}">${esc(pname(x.id))}</a></td>
+    <td class="l muted">${[...x.a.t].map(ts).join(', ')}</td>
+    ${cols.map(c => { const v = c[2](x.a); return c[0] === col[0]
+      ? `<td class="barcell"><span class="bar" style="width:${low ? 100 * (rows[0].v / v) : 100 * v / maxv}%"></span><b>${fmt(c)(v)}</b></td>`
+      : `<td>${fmt(c)(v)}</td>`; }).join('')}</tr>`).join('');
+  const teamName = ST.team >= 0 ? T[ST.team].replace(/'/g, "''") : null;
+  const where = [`season BETWEEN ${from} AND ${to}`];
+  if (teamName) where.push(`${bat ? 'batting_team' : 'bowling_team'} = '${teamName}'`);
+  if (ST.phase >= 0) where.push(`phase = '${['powerplay', 'middle', 'death'][ST.phase]}'`);
+  if (ST.vs >= 0) where.push(bat ? `bowler_type = '${['pace', 'spin'][ST.vs]}'` : `batting_hand = '${['RHB', 'LHB'][ST.vs]}'`);
+  const sql = bat
+    ? `SELECT batter, SUM(runs_batter) AS runs,\n       COUNT(*) FILTER (WHERE wides = 0) AS balls,\n       ROUND(100.0 * SUM(runs_batter) / balls, 1) AS strike_rate\nFROM deliveries\nWHERE ${where.join('\n  AND ')}\nGROUP BY batter\nHAVING balls >= ${ST.min}\nORDER BY ${col[1].toLowerCase().replace(/ %| /g, '_')} ${low ? 'ASC' : 'DESC'}\nLIMIT 50;`
+    : `SELECT bowler, SUM(is_bowler_wicket) AS wickets,\n       COUNT(*) FILTER (WHERE wides = 0 AND noballs = 0) AS balls,\n       ROUND(6.0 * SUM(runs_total - byes - legbyes) / balls, 2) AS economy\nFROM deliveries\nWHERE ${where.join('\n  AND ')}\nGROUP BY bowler\nHAVING balls >= ${ST.min}\nORDER BY ${col[1].toLowerCase().replace(/ %| /g, '_')} ${low ? 'ASC' : 'DESC'}\nLIMIT 50;`;
+  $('#res').innerHTML = `<p class="muted" style="margin-top:12px">${total.toLocaleString('en-IN')} players match these filters. Showing the top ${rows.length}.</p>
+    ${rows.length ? `<table><thead>${head}</thead><tbody>${body}</tbody></table>` : `<p>No players match. Try lowering the minimum balls or widening the seasons.</p>`}
+    <details class="sql"><summary>Show the query behind this table</summary><pre>${esc(sql)}</pre></details>`;
+  document.querySelectorAll('#res th[data-k]').forEach(th => th.onclick = () => { ST.sort = th.dataset.k; results(); });
+}
+
+// ---------------- Players ----------------
+function playersIndex() {
+  const tot = {};
+  for (const r of D.bat) tot[r[0]] = (tot[r[0]] || 0) + r[5];
+  const wk = {};
+  for (const r of D.bowl) wk[r[0]] = (wk[r[0]] || 0) + r[7];
+  const topBat = Object.entries(tot).sort((a, b) => b[1] - a[1]).slice(0, 12);
+  const topBowl = Object.entries(wk).sort((a, b) => b[1] - a[1]).slice(0, 12);
+  const li = (arr, unit) => arr.map(([id, v]) => `<tr><td class="l"><a class="pl" href="#p-${id}">${esc(pname(id))}</a></td><td>${v.toLocaleString('en-IN')} ${unit}</td></tr>`).join('');
+  $('#app').innerHTML = `<h1>Players</h1><p class="sub">Search for any of the ${Object.keys(P).length} players in the box at the top, or start with one of these.</p>
+   <div class="grid2"><div><h2>Most runs</h2><table>${li(topBat, 'runs')}</table></div><div><h2>Most wickets</h2><table>${li(topBowl, 'wickets')}</table></div></div>`;
+}
+
+function bars(items, opt = {}) {
+  const max = Math.max(...items.map(i => i.v || 0), 1e-9);
+  return `<div class="chart">${items.map(i => `<div class="row"><div class="lab">${esc(i.l)}</div>
+    <div class="track"><div class="fill${opt.gold ? ' g' : ''}" style="width:${i.v ? 100 * i.v / max : 0}%"></div></div>
+    <div class="val">${i.t}</div></div>`).join('')}</div>`;
+}
+
+function profile(id) {
+  const p = P[id];
+  if (!p) { $('#app').innerHTML = '<p>Player not found.</p>'; return; }
+  const bat = D.bat.filter(r => r[0] === id), bowl = D.bowl.filter(r => r[0] === id);
+  const sum = (rows, i) => rows.reduce((s, r) => s + r[i], 0);
+  const su = p.su || [];
+  const M = su.reduce((s, e) => s + e[2], 0), inns = su.reduce((s, e) => s + e[3], 0), no = su.reduce((s, e) => s + e[4], 0);
+  let hs = 0, hsNo = 0; su.forEach(e => { if (e[5] > hs || (e[5] === hs && e[6])) { hs = e[5]; hsNo = e[6]; } });
+  const fif = su.reduce((s, e) => s + e[7], 0), hun = su.reduce((s, e) => s + e[8], 0);
+  const R = sum(bat, 5), B = sum(bat, 6), O = sum(bat, 7), F = sum(bat, 8), S = sum(bat, 9);
+  const WB = sum(bowl, 5), WR = sum(bowl, 6), WW = sum(bowl, 7), WD = sum(bowl, 8);
+  let best = [0, 999]; su.forEach(e => { if (e[9] && (e[10] > best[0] || (e[10] === best[0] && e[11] < best[1]))) best = [e[10], e[11]]; });
+  const teams = [...new Set(su.map(e => ts(e[1])))];
+  const isBat = B >= 60 || WB < 120, isBowl = WB >= 120;
+  const tile = (k, v) => `<div class="tile"><div class="v">${v}</div><div class="k">${k}</div></div>`;
+  let html = `<p class="muted" style="margin:0"><a class="pl" href="#explorer">Explorer</a> / Player profile</p>
+    <h1>${esc(p.n)}</h1>
+    <p class="sub">${[p.h === 'LHB' ? 'Left-hand bat' : p.h === 'RHB' ? 'Right-hand bat' : '', p.st ? 'Bowls ' + esc(p.st) + (p.ty ? ' (' + p.ty.replace(' bowler', '') + ')' : '') : '',
+      'Teams: ' + teams.join(', '), su.length ? `IPL ${su[0][0]} to ${su[su.length - 1][0]}` : ''].filter(Boolean).join(' · ')}</p>`;
+  if (B > 0) html += `<h2>Batting</h2><div class="tiles">${tile('Matches', M)}${tile('Innings', inns)}${tile('Runs', R.toLocaleString('en-IN'))}${tile('Average', f1(O ? R / O : null))}
+    ${tile('Strike rate', f1(B ? 100 * R / B : null))}${tile('Highest', hs + (hsNo ? '*' : ''))}${tile('50s / 100s', fif + ' / ' + hun)}${tile('4s / 6s', F + ' / ' + S)}</div>`;
+  if (WB > 0) html += `<h2>Bowling</h2><div class="tiles">${tile('Overs', ov(WB))}${tile('Wickets', WW)}${tile('Economy', f2(6 * WR / WB))}${tile('Average', f1(WW ? WR / WW : null))}
+    ${tile('Strike rate', f1(WW ? WB / WW : null))}${tile('Dot %', f1(100 * WD / WB))}${tile('Best', best[0] ? best[0] + '/' + best[1] : '–')}</div>`;
+
+  // season chart
+  const main = isBat && B > 0 ? 'bat' : 'bowl';
+  const bySeason = seasons.map(s => main === 'bat' ? sum(bat.filter(r => r[1] === s), 5) : sum(bowl.filter(r => r[1] === s), 7));
+  const firstI = bySeason.findIndex(v => v > 0), lastI = bySeason.length - 1 - [...bySeason].reverse().findIndex(v => v > 0);
+  if (firstI >= 0) {
+    const ss = seasons.slice(firstI, lastI + 1), vv = bySeason.slice(firstI, lastI + 1), mx = Math.max(...vv, 1);
+    html += `<h2>${main === 'bat' ? 'Runs' : 'Wickets'} by season</h2><div class="seasonbars">${vv.map(v => `<div style="height:${100 * v / mx}%"><span>${v || ''}</span></div>`).join('')}</div>
+      <div class="seasonlabels">${ss.map(s => `<div>${String(s).slice(2)}</div>`).join('')}</div>`;
+  }
+
+  html += `<div class="grid2">`;
+  if (B >= 30) {
+    const ph = [0, 1, 2].map(i => { const rr = bat.filter(r => r[3] === i), r = sum(rr, 5), b = sum(rr, 6); return { l: PH[i], v: b >= 12 ? 100 * r / b : 0, t: b ? `SR ${f1(100 * r / b)} · ${r} off ${b}` : 'no balls' }; });
+    const vs = [[0, 'vs pace'], [1, 'vs spin']].map(([i, l]) => { const rr = bat.filter(r => r[4] === i), r = sum(rr, 5), b = sum(rr, 6), o = sum(rr, 7); return { l, v: b >= 12 ? 100 * r / b : 0, t: b ? `SR ${f1(100 * r / b)} · out ${o}×` : 'no balls' }; });
+    html += `<div><h2>Batting strike rate by phase</h2>${bars(ph)}</div><div><h2>Batting against pace and spin</h2>${bars(vs, { gold: 1 })}</div>`;
+    if (p.bl) {
+      const L = D.len.map((k, i) => { const x = p.bl.find(e => e[0] === i) || [i, 0, 0, 0]; return { l: LENL[k], v: x[2] >= 10 ? 100 * x[1] / x[2] : 0, t: x[2] ? `SR ${f1(100 * x[1] / x[2])} · out ${x[3]}× in ${x[2]} balls` : '–' }; });
+      html += `<div><h2>Strike rate by length</h2>${bars(L)}<p class="note">Line and length are recorded from IPL 2014 onwards.</p></div>`;
+    }
+    if (p.sh) {
+      const sh = p.sh.map(x => ({ l: x[0].replace(/_/g, ' ').toLowerCase().replace(/^\w/, c => c.toUpperCase()), v: x[1], t: `${x[1]} balls · SR ${f1(100 * x[2] / Math.max(x[1], 1))}${x[3] != null ? ' · ' + Math.round(100 * x[3]) + '% in control' : ''}` }));
+      html += `<div><h2>Most played shots</h2>${bars(sh, { gold: 1 })}${p.ct ? `<p class="note">In control on ${f1(100 * p.ct[0] / p.ct[1])}% of balls (2011 onwards, ${p.ct[1].toLocaleString('en-IN')} balls).</p>` : ''}</div>`;
+    }
+  }
+  if (WB >= 300) {
+    const ph = [0, 1, 2].map(i => { const rr = bowl.filter(r => r[3] === i), b = sum(rr, 5), r = sum(rr, 6), w = sum(rr, 7); return { l: PH[i], v: b >= 12 ? 6 * r / b : 0, t: b ? `Econ ${f2(6 * r / b)} · ${w} wkts` : 'no balls' }; });
+    const vs = [[0, 'to right-handers'], [1, 'to left-handers']].map(([i, l]) => { const rr = bowl.filter(r => r[4] === i), b = sum(rr, 5), r = sum(rr, 6), w = sum(rr, 7); return { l, v: b >= 12 ? 6 * r / b : 0, t: b ? `Econ ${f2(6 * r / b)} · ${w} wkts` : 'no balls' }; });
+    html += `<div><h2>Bowling economy by phase</h2>${bars(ph)}</div><div><h2>Bowling to right- and left-handers</h2>${bars(vs, { gold: 1 })}</div>`;
+    if (p.wl) {
+      const L = D.len.map((k, i) => { const x = p.wl.find(e => e[0] === i) || [i, 0, 0, 0]; return { l: LENL[k], v: x[1], t: x[1] ? `${x[1]} balls · econ ${f2(6 * x[2] / x[1])} · ${x[3]} wkts` : '–' }; });
+      html += `<div><h2>What lengths they bowl</h2>${bars(L)}<p class="note">Line and length are recorded from IPL 2014 onwards.</p></div>`;
+    }
+  }
+  html += `</div>`;
+
+  // season table
+  const rowsT = su.map(e => {
+    const s = e[0], br = bat.filter(r => r[1] === s && r[2] === e[1]), wr = bowl.filter(r => r[1] === s && r[2] === e[1]);
+    const r = sum(br, 5), b = sum(br, 6), o = sum(br, 7), wb = sum(wr, 5), wrr = sum(wr, 6), ww = sum(wr, 7);
+    return `<tr><td class="l">${s}</td><td class="l">${ts(e[1])}</td><td>${e[2]}</td><td>${e[3]}</td><td>${r}</td><td>${f1(o ? r / o : null)}</td><td>${f1(b ? 100 * r / b : null)}</td><td>${e[3] ? e[5] + (e[6] ? '*' : '') : '–'}</td>
+      <td>${wb ? ov(wb) : '–'}</td><td>${wb ? ww : '–'}</td><td>${wb ? f2(6 * wrr / wb) : '–'}</td></tr>`;
+  }).join('');
+  html += `<h2>Season by season</h2><table><thead><tr><th class="l">Season</th><th class="l">Team</th><th>Matches</th><th>Innings</th><th>Runs</th><th>Average</th><th>Strike rate</th><th>Highest</th><th>Overs</th><th>Wickets</th><th>Economy</th></tr></thead><tbody>${rowsT}</tbody></table>`;
+  $('#app').innerHTML = html;
+  window.scrollTo(0, 0);
+}
+
+function route() {
+  const h = location.hash.slice(1);
+  $('#nav-ex').className = (!h || h === 'explorer') ? 'on' : '';
+  $('#nav-pl').className = (h === 'players' || h.startsWith('p-')) ? 'on' : '';
+  if (h.startsWith('p-')) profile(h.slice(2));
+  else if (h === 'players') playersIndex();
+  else explorer();
+}
+window.addEventListener('hashchange', route);
+route();
+}
+boot();
+</script>
+</body>
+</html>

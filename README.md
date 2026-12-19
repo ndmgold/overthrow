@@ -6,7 +6,7 @@ The whole site will run in the browser. The data is stored as Parquet files and 
 
 ## Status
 
-The site is in the planning stage. The cleaned dataset and the scripts that rebuild it are in place; the website sections have not been built yet.
+A first demo of two sections is in `site/`: the Explorer (ranked batting and bowling tables with filters) and player profiles. Open `site/index.html` through any web server, or turn on GitHub Pages for the `site/` folder. This demo filters pre-built summary tables in JavaScript; the full build will query the Parquet files with DuckDB-WASM. The other sections have not been built yet.
 
 ## Repository layout
 
@@ -15,6 +15,7 @@ The site is in the planning stage. The cleaned dataset and the scripts that rebu
 | `data/` | Cleaned IPL data: deliveries, matches, playing XIs and bowling styles |
 | `scripts/` | Python scripts that rebuild `data/` from CricSheet's IPL JSON archive |
 | `reference/` | Bowling-style tags, CricSheet's player register, and CricSheet's licence and README |
+| `site/` | Demo website: Explorer and player profiles (`index.html` + `data.json`) |
 | `docs/PROJECT_NOTES.md` | Project plan, data dictionary and every counting rule used in the stats |
 
 ## Rebuilding the data
