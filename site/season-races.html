@@ -111,7 +111,8 @@ out.innerHTML =
   '</th><th>Matches played</th></tr>' +
   totals.map(([id, t], i) =>
     '<tr><td class="l">' + (i + 1) + '</td><td class="l">' +
-    name(id) + '</td><td>' + t + '</td><td>' +
+    '<a href="index.html#p-' + id + '">' + name(id) + '</a>' +
+'</td><td>' + t + '</td><td>' +
     matchesPlayed(id) + '</td></tr>'
   ).join('') + '</table>' +
   '<h2>Top 5 players - Season progress</h2>' +
