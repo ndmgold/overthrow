@@ -60,8 +60,12 @@ const totals = Object.entries(runningTotals)
   .map(([id, values]) => [id, values[values.length - 1] || 0])
   .sort((a, b) => b[1] - a[1])
   .slice(0, 10);
-      out.innerHTML = '<p class="muted">' + r.matches.length + ' matches in ' + sel.value + '.</p><table><tr><th class="l">#</th><th class="l">Player</th><th>' + race + '</th></tr>'
-        + totals.map(([id, t], i) => '<tr><td class="l">' + (i + 1) + '</td><td class="l">' + name(id) + '</td><td>' + t + '</td></tr>').join('') + '</table>';
+  // Get the number of matches played by a player in the selected season.
+const matchesPlayed = id => ((D.players[id] || {}).su || [])
+  .filter(e => e[0] === Number(sel.value))
+  .reduce((s, e) => s + e[2], 0);
+      out.innerHTML = '<p class="muted">' + r.matches.length + ' matches in ' + sel.value + '.</p><table><tr><th class="l">Rank</th><th class="l">Player</th><th>' + race + '</th><th>Matches played</th></tr>'
+  + totals.map(([id, t], i) => '<tr><td class="l">' + (i + 1) + '</td><td class="l">' + name(id) + '</td><td>' + t + '</td><td>' + matchesPlayed(id) + '</td></tr>').join('') + '</table>';
     }
     sel.onchange = show; document.getElementById('race').onchange = show; show();
   });
