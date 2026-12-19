@@ -6,7 +6,7 @@ The whole site will run in the browser. The data is stored as Parquet files and 
 
 ## Status
 
-A first demo of two sections is in `site/`: the Explorer (ranked batting and bowling tables with filters) and player profiles. Open `site/index.html` through any web server, or turn on GitHub Pages for the `site/` folder. This demo filters pre-built summary tables in JavaScript; the full build will query the Parquet files with DuckDB-WASM. The other sections have not been built yet.
+A first demo of two sections is in `site/`: the Explorer (ranked batting and bowling tables with filters) and player profiles. Open `site/index.html` through any web server, or turn on GitHub Pages (Settings, Pages, deploy from branch `main`, folder `/ (root)`) and open `https://ndmgold.github.io/overthrow/site/`. This demo filters pre-built summary tables in JavaScript; the full build will query the Parquet files with DuckDB-WASM. The other sections have not been built yet.
 
 ## Repository layout
 
