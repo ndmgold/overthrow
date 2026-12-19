@@ -27,10 +27,61 @@
   // data/team_innings.json = { columns: [...], rows: [[match_id, date, season, innings, team, opponent, venue, runs, wickets, balls, result], ...] }
   const out = document.getElementById('out');
   Promise.all([fetch('data.json').then(r => r.json()), fetch('data/team_innings.json').then(r => r.json())]).then(([D, TI]) => {
-    // Starting point: highest team totals. Add the other records listed above.
-    const top = TI.rows.slice().sort((a, b) => b[7] - a[7]).slice(0, 10);
-    out.innerHTML = '<h2>Highest team totals</h2><table><tr><th class="l">Team</th><th>Score</th><th class="l">Against</th><th class="l">Season</th></tr>'
-      + top.map(r => '<tr><td class="l">' + r[4] + '</td><td>' + r[7] + '/' + r[8] + '</td><td class="l">' + r[5] + '</td><td class="l">' + r[2] + '</td></tr>').join('') + '</table>';
+   // ---------- Helpers ----------
+const P = D.players;
+const name = id => (P[id] || {}).n || id;
+const link = id => '<a href="index.html#p-' + id + '">' + name(id) + '</a>';
+const overs = balls => Math.floor(balls / 6) + '.' + (balls % 6);
+
+// Draws a top-10 table. Each column is [heading, function that makes the cell, true if left-aligned].
+function top10(title, rows, cols) {
+  const cell = (tag, c, text) => '<' + tag + (c[2] ? ' class="l"' : '') + '>' + text + '</' + tag + '>';
+  return '<h3>' + title + '</h3><table><tr><th class="l">#</th>' + cols.map(c => cell('th', c, c[0])).join('') + '</tr>'
+    + rows.slice(0, 10).map((r, i) => '<tr><td class="l">' + (i + 1) + '</td>' + cols.map(c => cell('td', c, c[1](r))).join('') + '</tr>').join('')
+    + '</table>';
+}
+
+// ---------- Career totals for every player ----------
+const career = {};
+const get = id => career[id] || (career[id] = { id, runs: 0, balls: 0, outs: 0, inns: 0, fifties: 0, hundreds: 0, wkts: 0, bballs: 0, conceded: 0 });
+
+for (const r of D.bat) {
+  const c = get(r[0]);
+  c.runs += r[5];
+  c.balls += r[6];
+  c.outs += r[7];
+}
+
+for (const r of D.bowl) {
+  const c = get(r[0]);
+  c.bballs += r[5];
+  c.conceded += r[6];
+  c.wkts += r[7];
+}
+
+for (const [id, p] of Object.entries(P)) {
+  for (const e of p.su || []) {
+    const c = get(id);
+    c.inns += e[3];
+    c.fifties += e[7];
+    c.hundreds += e[8];
+  }
+}
+
+const all = Object.values(career);
+
+let html = '<h2>Batting records</h2>';
+
+// Most runs
+html += top10('Most runs', all.slice().sort((a, b) => b.runs - a.runs), [
+  ['Player', r => link(r.id), true],
+  ['Runs', r => r.runs.toLocaleString('en-IN')],
+  ['Innings', r => r.inns],
+  ['Average', r => r.outs ? (r.runs / r.outs).toFixed(1) : '–'],
+  ['Strike rate', r => (100 * r.runs / r.balls).toFixed(1)],
+]);
+
+out.innerHTML = html;
   });
 }
 </script>
