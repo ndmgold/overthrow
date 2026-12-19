@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Records · Overthrow</title>
+<link rel="stylesheet" href="common.css">
+</head>
+<body>
+<header><a class="logo" href="index.html">Overthrow</a><nav><a href="index.html#explorer">Explorer</a><a href="index.html#players">Players</a><a href="season-races.html">Season races</a><a href="records.html" class="on">Records</a><a href="match-replay.html">Match replay</a></nav></header>
+<main>
+  <h1>Records</h1>
+  <p class="sub">All-time IPL records for batting, bowling and teams.</p>
+  <div id="out"></div>
+  <div class="todo"><b>To build (owner: [teammate name])</b><br>
+    1. Batting records: most runs, highest individual score, most 50s and 100s, best career strike rate (minimum 500 balls), best average (minimum 20 innings).<br>
+    2. Bowling records: most wickets, best figures in an innings, best economy (minimum 1,000 balls), best strike rate (minimum 50 wickets).<br>
+    3. Team records: highest and lowest team totals, from <code>data/team_innings.json</code> (ignore innings that were cut short by rain for "lowest").<br>
+    4. Show each record as a top-10 table under its own heading, with player names linking to <code>index.html#p-PLAYER_ID</code>.<br>
+    5. Write the minimum limits on the page, so it's clear why someone with 10 balls isn't top of the strike-rate list.
+  </div>
+</main>
+<script>
+{
+  // Data: data.json has every player's per-season summary in players[id].su:
+  //   [season, team, matches, bat_innings, not_outs, highest, highest_not_out, fifties, hundreds, bowl_innings, best_wkts, best_runs]
+  // and data.json bat / bowl rows (see index.html for the column order).
+  // data/team_innings.json = { columns: [...], rows: [[match_id, date, season, innings, team, opponent, venue, runs, wickets, balls, result], ...] }
+  const out = document.getElementById('out');
+  Promise.all([fetch('data.json').then(r => r.json()), fetch('data/team_innings.json').then(r => r.json())]).then(([D, TI]) => {
+    // Starting point: highest team totals. Add the other records listed above.
+    const top = TI.rows.slice().sort((a, b) => b[7] - a[7]).slice(0, 10);
+    out.innerHTML = '<h2>Highest team totals</h2><table><tr><th class="l">Team</th><th>Score</th><th class="l">Against</th><th class="l">Season</th></tr>'
+      + top.map(r => '<tr><td class="l">' + r[4] + '</td><td>' + r[7] + '/' + r[8] + '</td><td class="l">' + r[5] + '</td><td class="l">' + r[2] + '</td></tr>').join('') + '</table>';
+  });
+}
+</script>
+</body>
+</html>

@@ -15,7 +15,8 @@ A first demo of two sections is in `site/`: the Explorer (ranked batting and bow
 | `data/` | Cleaned IPL data: deliveries, matches, playing XIs and bowling styles |
 | `scripts/` | Python scripts that rebuild `data/` from CricSheet's IPL JSON archive |
 | `reference/` | Bowling-style tags, CricSheet's player register, and CricSheet's licence and README |
-| `site/` | Demo website: Explorer and player profiles (`index.html` + `data.json`) |
+| `site/` | Website: Explorer and player profiles (`index.html`), plus starter pages for season races, records and match replay |
+| `CONTRIBUTING.md` | How each team member sets up, builds their section and opens a pull request |
 | `docs/PROJECT_NOTES.md` | Project plan, data dictionary and every counting rule used in the stats |
 
 ## Rebuilding the data

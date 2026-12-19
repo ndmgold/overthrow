@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Season races · Overthrow</title>
+<link rel="stylesheet" href="common.css">
+</head>
+<body>
+<header><a class="logo" href="index.html">Overthrow</a><nav><a href="index.html#explorer">Explorer</a><a href="index.html#players">Players</a><a href="season-races.html" class="on">Season races</a><a href="records.html">Records</a><a href="match-replay.html">Match replay</a></nav></header>
+<main>
+  <h1>Season races</h1>
+  <p class="sub">How the Orange Cap (most runs) and Purple Cap (most wickets) races played out, match by match.</p>
+  <div class="filters">
+    <label>Season <select id="season"></select></label>
+    <label>Race <select id="race"><option value="runs">Orange Cap (runs)</option><option value="wickets">Purple Cap (wickets)</option></select></label>
+  </div>
+  <div id="out"></div>
+  <div class="todo"><b>To build (owner: [teammate name])</b><br>
+    1. For the chosen season and race, add up each player's total after every match (a running total).<br>
+    2. Show the top 10 at the end of the season as a table: rank, player, total, matches played.<br>
+    3. Draw a line chart of the top 5 players' running totals across the season's matches (x = match number, y = total).<br>
+    4. Add a slider for match number, so you can see who led the race at any point in the season.<br>
+    5. Make each player name link to their profile: <code>index.html#p-PLAYER_ID</code>.
+  </div>
+</main>
+<script>
+{
+  // Data: season_races.json (built by scripts/build_starter_data.py) and data.json (player names).
+  // season_races[season] = { matches: [[match_id, date, team1, team2], ...],
+  //                          runs:    { player_id: [[match_index, runs], ...] },
+  //                          wickets: { player_id: [[match_index, wickets], ...] } }
+  const out = document.getElementById('out');
+  Promise.all([fetch('data/season_races.json').then(r => r.json()), fetch('data.json').then(r => r.json())]).then(([races, D]) => {
+    const name = id => (D.players[id] || {}).n || id;
+    const sel = document.getElementById('season');
+    sel.innerHTML = Object.keys(races).reverse().map(s => '<option>' + s + '</option>').join('');
+    function show() {
+      const r = races[sel.value], race = document.getElementById('race').value;
+      // Starting point: season totals for the top 10. Replace this with the running totals, chart and slider above.
+      const totals = Object.entries(r[race]).map(([id, xs]) => [id, xs.reduce((s, x) => s + x[1], 0)])
+        .sort((a, b) => b[1] - a[1]).slice(0, 10);
+      out.innerHTML = '<p class="muted">' + r.matches.length + ' matches in ' + sel.value + '.</p><table><tr><th class="l">#</th><th class="l">Player</th><th>' + race + '</th></tr>'
+        + totals.map(([id, t], i) => '<tr><td class="l">' + (i + 1) + '</td><td class="l">' + name(id) + '</td><td>' + t + '</td></tr>').join('') + '</table>';
+    }
+    sel.onchange = show; document.getElementById('race').onchange = show; show();
+  });
+}
+</script>
+</body>
+</html>

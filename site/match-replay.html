@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Match replay · Overthrow</title>
+<link rel="stylesheet" href="common.css">
+</head>
+<body>
+<header><a class="logo" href="index.html">Overthrow</a><nav><a href="index.html#explorer">Explorer</a><a href="index.html#players">Players</a><a href="season-races.html">Season races</a><a href="records.html">Records</a><a href="match-replay.html" class="on">Match replay</a></nav></header>
+<main>
+  <h1>Match replay</h1>
+  <p class="sub">Pick a match to see its scorecard and how each innings unfolded.</p>
+  <div class="filters">
+    <label>Season <select id="season"></select></label>
+    <label>Match <select id="match" style="min-width:420px"></select></label>
+  </div>
+  <p id="status" class="muted">Starting the in-browser database (DuckDB-WASM)...</p>
+  <div id="out"></div>
+  <div class="todo"><b>To build (owner: [teammate name])</b><br>
+    1. Batting scorecard for each innings: batter, how out, runs, balls, 4s, 6s, strike rate (a wide is not a ball faced).<br>
+    2. Bowling scorecard: bowler, overs, runs conceded (not byes or leg byes), wickets, economy.<br>
+    3. A worm chart: cumulative runs after each over, one line per innings.<br>
+    4. A ball-by-ball log for the chosen over (over number, bowler to batter, runs, wicket).<br>
+    5. Link player names to <code>index.html#p-PLAYER_ID</code>.
+  </div>
+</main>
+<script type="module">
+// This page is the first one that uses the real planned architecture: DuckDB-WASM runs SQL
+// straight on data/balls.parquet and data/matches.parquet in the browser.
+// Open it through a web server (see CONTRIBUTING.md); it won't work by double-clicking the file.
+import * as duckdb from 'https://cdn.jsdelivr.net/npm/@duckdb/duckdb-wasm@1.29.0/+esm';
+const status = document.getElementById('status'), out = document.getElementById('out');
+try {
+  const bundle = await duckdb.selectBundle(duckdb.getJsDelivrBundles());
+  const workerUrl = URL.createObjectURL(new Blob([`importScripts("${bundle.mainWorker}");`], { type: 'text/javascript' }));
+  const db = new duckdb.AsyncDuckDB(new duckdb.ConsoleLogger(), new Worker(workerUrl));
+  await db.instantiate(bundle.mainModule, bundle.pthreadWorker);
+  URL.revokeObjectURL(workerUrl);
+  for (const f of ['balls', 'matches'])
+    await db.registerFileURL(f + '.parquet', new URL('../data/' + f + '.parquet', location.href).href, duckdb.DuckDBDataProtocol.HTTP, false);
+  const conn = await db.connect();
+  const q = async sql => (await conn.query(sql)).toArray().map(r => r.toJSON());
+  status.textContent = 'Database ready.';
+
+  const seasons = await q("SELECT DISTINCT season FROM 'matches.parquet' ORDER BY season DESC");
+  const sSel = document.getElementById('season'), mSel = document.getElementById('match');
+  sSel.innerHTML = seasons.map(s => '<option>' + s.season + '</option>').join('');
+  async function loadMatches() {
+    const ms = await q(`SELECT match_id, CAST(date AS VARCHAR) AS d, team1, team2 FROM 'matches.parquet' WHERE season = '${sSel.value}' ORDER BY date`);
+    mSel.innerHTML = ms.map(m => '<option value="' + m.match_id + '">' + m.d + ': ' + m.team1 + ' v ' + m.team2 + '</option>').join('');
+    showMatch();
+  }
+  async function showMatch() {
+    const id = Number(mSel.value);
+    // Starting point: innings totals for the match. Replace with the scorecards, worm chart and ball log above.
+    const inns = await q(`SELECT innings, batting_team, SUM(total_runs) AS runs, SUM(wicket) AS wkts, SUM(legal) AS balls
+      FROM 'balls.parquet' WHERE match_id = ${id} AND super_over = 0 GROUP BY 1, 2 ORDER BY 1`);
+    out.innerHTML = '<table><tr><th class="l">Innings</th><th class="l">Team</th><th>Score</th><th>Overs</th></tr>'
+      + inns.map(i => '<tr><td class="l">' + i.innings + '</td><td class="l">' + i.batting_team + '</td><td>' + i.runs + '/' + i.wkts + '</td><td>'
+      + Math.floor(Number(i.balls) / 6) + '.' + Number(i.balls) % 6 + '</td></tr>').join('') + '</table>';
+  }
+  sSel.onchange = loadMatches; mSel.onchange = showMatch; loadMatches();
+} catch (e) {
+  status.textContent = 'Could not start the database: ' + e.message + ' (check you opened the page through a web server and are online).';
+}
+</script>
+</body>
+</html>
