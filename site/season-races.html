@@ -15,13 +15,7 @@
     <label>Race <select id="race"><option value="runs">Orange Cap (runs)</option><option value="wickets">Purple Cap (wickets)</option></select></label>
   </div>
   <div id="out"></div>
-  <div class="todo"><b>To build (owner: [teammate name])</b><br>
-    1. For the chosen season and race, add up each player's total after every match (a running total).<br>
-    2. Show the top 10 at the end of the season as a table: rank, player, total, matches played.<br>
-    3. Draw a line chart of the top 5 players' running totals across the season's matches (x = match number, y = total).<br>
-    4. Add a slider for match number, so you can see who led the race at any point in the season.<br>
-    5. Make each player name link to their profile: <code>index.html#p-PLAYER_ID</code>.
-  </div>
+  
 </main>
 <script>
 {
@@ -37,10 +31,125 @@
     function show() {
       const r = races[sel.value], race = document.getElementById('race').value;
       // Starting point: season totals for the top 10. Replace this with the running totals, chart and slider above.
-      const totals = Object.entries(r[race]).map(([id, xs]) => [id, xs.reduce((s, x) => s + x[1], 0)])
-        .sort((a, b) => b[1] - a[1]).slice(0, 10);
-      out.innerHTML = '<p class="muted">' + r.matches.length + ' matches in ' + sel.value + '.</p><table><tr><th class="l">#</th><th class="l">Player</th><th>' + race + '</th></tr>'
-        + totals.map(([id, t], i) => '<tr><td class="l">' + (i + 1) + '</td><td class="l">' + name(id) + '</td><td>' + t + '</td></tr>').join('') + '</table>';
+      // Calculate each player's running total after every match.
+const runningTotals = {};
+
+for (const [id, entries] of Object.entries(r[race])) {
+  const matchTotals = Array(r.matches.length).fill(0);
+
+  for (const [matchIndex, value] of entries) {
+    matchTotals[matchIndex] += value;
+  }
+
+  let cumulative = 0;
+
+  runningTotals[id] = matchTotals.map(value => {
+    cumulative += value;
+    return cumulative;
+  });
+}
+
+// Get final season totals for the existing top 10 table.
+const totals = Object.entries(runningTotals)
+  .map(([id, values]) => [id, values[values.length - 1] || 0])
+  .sort((a, b) => b[1] - a[1])
+  .slice(0, 10);
+  // Get the number of matches played by a player in the selected season.
+const matchesPlayed = id => ((D.players[id] || {}).su || [])
+  .filter(e => e[0] === Number(sel.value))
+  .reduce((s, e) => s + e[2], 0);
+      // Select the top 5 players for the chart.
+const top5 = totals.slice(0, 5);
+
+const width = 700;
+const height = 320;
+const left = 75;
+const right = 20;
+const top = 25;
+const bottom = 45;
+
+const maxValue = Math.max(
+  1,
+  ...top5.flatMap(([id]) => runningTotals[id])
+);
+
+const x = i => left + i * (width - left - right) /
+  Math.max(1, r.matches.length - 1);
+
+const y = value => height - bottom -
+  value * (height - top - bottom) / maxValue;
+
+const colors = ['#2563eb', '#dc2626', '#16a34a', '#9333ea', '#ea580c'];
+
+const chartLines = top5.map(([id], i) => {
+  const values = runningTotals[id];
+
+  const points = values.map((value, j) =>
+    `${x(j)},${y(value)}`
+  ).join(' ');
+
+  return `<polyline points="${points}" fill="none"
+    stroke="${colors[i]}" stroke-width="2.5"
+    stroke-linejoin="round" stroke-linecap="round" />`;
+}).join('');
+
+const legend = top5.map(([id], i) =>
+  `<span style="color:${colors[i]};margin-right:15px">
+    ● ${name(id)}
+  </span>`
+).join('');
+
+const yTicks = [0, 0.25, 0.5, 0.75, 1].map(f => {
+  const v = Math.round(maxValue * f);
+  return `<line x1="${left - 5}" y1="${y(v)}" x2="${left}" y2="${y(v)}" stroke="currentColor"/>` +
+         `<text x="${left - 9}" y="${y(v) + 4}" text-anchor="end" font-size="12" fill="currentColor">${v}</text>`;
+}).join('');
+
+out.innerHTML =
+  '<p class="muted">' + r.matches.length + ' matches in ' + sel.value + '.</p>' +
+  '<table><tr><th class="l">Rank</th><th class="l">Player</th><th>' + (race === 'runs' ? 'Runs' : 'Wickets') +
+  '</th><th>Matches played</th></tr>' +
+  totals.map(([id, t], i) =>
+    '<tr><td class="l">' + (i + 1) + '</td><td class="l">' +
+    '<a href="index.html#p-' + id + '">' + name(id) + '</a>' +
+'</td><td>' + t + '</td><td>' +
+    matchesPlayed(id) + '</td></tr>'
+  ).join('') + '</table>' +
+  '<h2>Top 5 players - Season progress</h2>' +
+  '<div style="overflow-x:auto">' +
+  `<svg viewBox="0 0 ${width} ${height}" width="100%" style="min-width:500px">` +
+  `<line x1="${left}" y1="${top}" x2="${left}" y2="${height-bottom}" stroke="currentColor"/>` +
+  `<line x1="${left}" y1="${height-bottom}" x2="${width-right}" y2="${height-bottom}" stroke="currentColor"/>` +
+  yTicks +chartLines +
+  `<text x="${width/2}" y="${height-8}" text-anchor="middle" fill="currentColor">Match number</text>` +
+  `<text x="15" y="${height/2}" fill="currentColor" transform="rotate(-90 15 ${height/2})" text-anchor="middle">${race === 'runs' ? 'Runs' : 'Wickets'}</text>` +
+  '</svg></div><p>' + legend + '</p>' +
+'<h2>Race leader by match</h2>' +
+'<label>Match number: <span id="matchNumber">' + r.matches.length + '</span></label>' +
+'<input type="range" id="matchSlider" min="0" max="' + (r.matches.length - 1) + '" value="' + (r.matches.length - 1) + '" style="width:100%">' +
+'<div id="matchLeader" class="muted"></div>';
+// Update the race leader when the match slider changes.
+const slider = document.getElementById('matchSlider');
+
+function updateLeader() {
+  const matchIndex = Number(slider.value);
+
+  const standings = Object.entries(runningTotals)
+    .map(([id, values]) => [id, values[matchIndex] || 0])
+    .sort((a, b) => b[1] - a[1]);
+
+  const leader = standings[0];
+
+  document.getElementById('matchNumber').textContent = matchIndex + 1;
+
+  document.getElementById('matchLeader').innerHTML =
+    '<h3>Leading after Match ' + (matchIndex + 1) + '</h3>' +
+    '<p><b>' + name(leader[0]) + '</b> is leading with ' +
+    leader[1] + ' ' + race + '.</p>';
+}
+
+slider.addEventListener('input', updateLeader);
+updateLeader();
     }
     sel.onchange = show; document.getElementById('race').onchange = show; show();
   });
