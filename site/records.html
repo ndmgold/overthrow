@@ -10,14 +10,9 @@
 <main>
   <h1>Records</h1>
   <p class="sub">All-time IPL records for batting, bowling and teams.</p>
+  <p class="muted">Minimum limits: batting strike rate 500 balls faced, batting average 20 innings, economy 1,000 balls bowled, bowling strike rate 50 wickets. Lowest team totals only count innings that were all out or batted the full 20 overs. Highest scores and best figures list each player's best in each season.</p>
   <div id="out"></div>
-  <div class="todo"><b>To build (owner: [teammate name])</b><br>
-    1. Batting records: most runs, highest individual score, most 50s and 100s, best career strike rate (minimum 500 balls), best average (minimum 20 innings).<br>
-    2. Bowling records: most wickets, best figures in an innings, best economy (minimum 1,000 balls), best strike rate (minimum 50 wickets).<br>
-    3. Team records: highest and lowest team totals, from <code>data/team_innings.json</code> (ignore innings that were cut short by rain for "lowest").<br>
-    4. Show each record as a top-10 table under its own heading, with player names linking to <code>index.html#p-PLAYER_ID</code>.<br>
-    5. Write the minimum limits on the page, so it's clear why someone with 10 balls isn't top of the strike-rate list.
-  </div>
+  
 </main>
 <script>
 {
@@ -27,10 +22,158 @@
   // data/team_innings.json = { columns: [...], rows: [[match_id, date, season, innings, team, opponent, venue, runs, wickets, balls, result], ...] }
   const out = document.getElementById('out');
   Promise.all([fetch('data.json').then(r => r.json()), fetch('data/team_innings.json').then(r => r.json())]).then(([D, TI]) => {
-    // Starting point: highest team totals. Add the other records listed above.
-    const top = TI.rows.slice().sort((a, b) => b[7] - a[7]).slice(0, 10);
-    out.innerHTML = '<h2>Highest team totals</h2><table><tr><th class="l">Team</th><th>Score</th><th class="l">Against</th><th class="l">Season</th></tr>'
-      + top.map(r => '<tr><td class="l">' + r[4] + '</td><td>' + r[7] + '/' + r[8] + '</td><td class="l">' + r[5] + '</td><td class="l">' + r[2] + '</td></tr>').join('') + '</table>';
+   // ---------- Helpers ----------
+const P = D.players;
+const name = id => (P[id] || {}).n || id;
+const link = id => '<a href="index.html#p-' + id + '">' + name(id) + '</a>';
+const overs = balls => Math.floor(balls / 6) + '.' + (balls % 6);
+
+// Draws a top-10 table. Each column is [heading, function that makes the cell, true if left-aligned].
+function top10(title, rows, cols) {
+  const cell = (tag, c, text) => '<' + tag + (c[2] ? ' class="l"' : '') + '>' + text + '</' + tag + '>';
+  return '<h3>' + title + '</h3><table><tr><th class="l">#</th>' + cols.map(c => cell('th', c, c[0])).join('') + '</tr>'
+    + rows.slice(0, 10).map((r, i) => '<tr><td class="l">' + (i + 1) + '</td>' + cols.map(c => cell('td', c, c[1](r))).join('') + '</tr>').join('')
+    + '</table>';
+}
+
+// ---------- Career totals for every player ----------
+const career = {};
+const get = id => career[id] || (career[id] = { id, runs: 0, balls: 0, outs: 0, inns: 0, fifties: 0, hundreds: 0, wkts: 0, bballs: 0, conceded: 0 });
+
+for (const r of D.bat) {
+  const c = get(r[0]);
+  c.runs += r[5];
+  c.balls += r[6];
+  c.outs += r[7];
+}
+
+for (const r of D.bowl) {
+  const c = get(r[0]);
+  c.bballs += r[5];
+  c.conceded += r[6];
+  c.wkts += r[7];
+}
+
+for (const [id, p] of Object.entries(P)) {
+  for (const e of p.su || []) {
+    const c = get(id);
+    c.inns += e[3];
+    c.fifties += e[7];
+    c.hundreds += e[8];
+  }
+}
+
+const all = Object.values(career);
+
+let html = '<h2>Batting records</h2>';
+
+// Most runs
+html += top10('Most runs', all.slice().sort((a, b) => b.runs - a.runs), [
+  ['Player', r => link(r.id), true],
+  ['Runs', r => r.runs.toLocaleString('en-IN')],
+  ['Innings', r => r.inns],
+  ['Average', r => r.outs ? (r.runs / r.outs).toFixed(1) : '–'],
+  ['Strike rate', r => (100 * r.runs / r.balls).toFixed(1)],
+]);
+
+// Highest individual scores (each player's best in each season)
+const scores = [];
+for (const [id, p] of Object.entries(P)) {
+  for (const e of p.su || []) if (e[3] > 0) scores.push({ id, score: e[5], notOut: e[6], season: e[0], team: D.teams[e[1]] });
+}
+html += top10('Highest individual scores', scores.sort((a, b) => b.score - a.score), [
+  ['Player', r => link(r.id), true],
+  ['Score', r => r.score + (r.notOut ? '*' : '')],
+  ['Season', r => r.season],
+  ['Team', r => r.team, true],
+]);
+
+// Most hundreds and most fifties
+html += top10('Most hundreds', all.slice().sort((a, b) => b.hundreds - a.hundreds || b.fifties - a.fifties), [
+  ['Player', r => link(r.id), true], ['100s', r => r.hundreds], ['50s', r => r.fifties], ['Innings', r => r.inns],
+]);
+html += top10('Most fifties', all.slice().sort((a, b) => b.fifties - a.fifties || b.hundreds - a.hundreds), [
+  ['Player', r => link(r.id), true], ['50s', r => r.fifties], ['100s', r => r.hundreds], ['Innings', r => r.inns],
+]);
+
+// Best strike rate (minimum 500 balls faced)
+html += top10('Best strike rate (minimum 500 balls)',
+  all.filter(r => r.balls >= 500).sort((a, b) => b.runs / b.balls - a.runs / a.balls), [
+  ['Player', r => link(r.id), true],
+  ['Strike rate', r => (100 * r.runs / r.balls).toFixed(1)],
+  ['Runs', r => r.runs.toLocaleString('en-IN')],
+  ['Balls', r => r.balls.toLocaleString('en-IN')],
+]);
+
+// Best average (minimum 20 innings)
+html += top10('Best average (minimum 20 innings)',
+  all.filter(r => r.inns >= 20 && r.outs > 0).sort((a, b) => b.runs / b.outs - a.runs / a.outs), [
+  ['Player', r => link(r.id), true],
+  ['Average', r => (r.runs / r.outs).toFixed(1)],
+  ['Runs', r => r.runs.toLocaleString('en-IN')],
+  ['Innings', r => r.inns],
+]);
+
+html += '<h2>Bowling records</h2>';
+
+// Most wickets
+html += top10('Most wickets', all.slice().sort((a, b) => b.wkts - a.wkts), [
+  ['Player', r => link(r.id), true],
+  ['Wickets', r => r.wkts],
+  ['Overs', r => overs(r.bballs)],
+  ['Economy', r => (6 * r.conceded / r.bballs).toFixed(2)],
+]);
+
+// Best figures in an innings (each player's best in each season)
+const figures = [];
+for (const [id, p] of Object.entries(P)) {
+  for (const e of p.su || []) if (e[9] > 0 && e[10] > 0) figures.push({ id, w: e[10], r: e[11], season: e[0], team: D.teams[e[1]] });
+}
+
+html += top10('Best bowling figures', figures.sort((a, b) => b.w - a.w || a.r - b.r), [
+  ['Player', r => link(r.id), true],
+  ['Figures', r => r.w + '/' + r.r],
+  ['Season', r => r.season],
+  ['Team', r => r.team, true],
+]);
+
+// Best economy (minimum 1,000 balls bowled)
+html += top10('Best economy (minimum 1,000 balls)',
+  all.filter(r => r.bballs >= 1000).sort((a, b) => a.conceded / a.bballs - b.conceded / b.bballs), [
+  ['Player', r => link(r.id), true],
+  ['Economy', r => (6 * r.conceded / r.bballs).toFixed(2)],
+  ['Overs', r => overs(r.bballs)],
+  ['Wickets', r => r.wkts],
+]);
+
+// Best strike rate (minimum 50 wickets): balls per wicket, lower is better
+html += top10('Best bowling strike rate (minimum 50 wickets)',
+  all.filter(r => r.wkts >= 50).sort((a, b) => a.bballs / a.wkts - b.bballs / b.wkts), [
+  ['Player', r => link(r.id), true],
+  ['Balls per wicket', r => (r.bballs / r.wkts).toFixed(1)],
+  ['Wickets', r => r.wkts],
+  ['Economy', r => (6 * r.conceded / r.bballs).toFixed(2)],
+]);
+
+html += '<h2>Team records</h2>';
+
+const inningsCols = [
+  ['Team', r => r[4], true],
+  ['Score', r => r[7] + '/' + r[8]],
+  ['Overs', r => overs(r[9])],
+  ['Against', r => r[5], true],
+  ['Season', r => r[2]],
+];
+
+// Highest team totals
+html += top10('Highest team totals', TI.rows.slice().sort((a, b) => b[7] - a[7]), inningsCols);
+
+// Lowest team totals
+// Only count innings that were all out or batted the full 20 overs.
+html += top10('Lowest team totals',
+  TI.rows.filter(r => r[8] === 10 || r[9] >= 120).sort((a, b) => a[7] - b[7]), inningsCols);
+
+out.innerHTML = html;
   });
 }
 </script>
