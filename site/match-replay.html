@@ -16,20 +16,16 @@
   </div>
   <p id="status" class="muted">Starting the in-browser database (DuckDB-WASM)...</p>
   <div id="out"></div>
-  <div class="todo"><b>To build (owner: [teammate name])</b><br>
-    1. Batting scorecard for each innings: batter, how out, runs, balls, 4s, 6s, strike rate (a wide is not a ball faced).<br>
-    2. Bowling scorecard: bowler, overs, runs conceded (not byes or leg byes), wickets, economy.<br>
-    3. A worm chart: cumulative runs after each over, one line per innings.<br>
-    4. A ball-by-ball log for the chosen over (over number, bowler to batter, runs, wicket).<br>
-    5. Link player names to <code>index.html#p-PLAYER_ID</code>.
-  </div>
 </main>
 <script type="module">
-// This page is the first one that uses the real planned architecture: DuckDB-WASM runs SQL
-// straight on data/balls.parquet and data/matches.parquet in the browser.
-// Open it through a web server (see CONTRIBUTING.md); it won't work by double-clicking the file.
+// Match replay runs SQL straight on data/balls.parquet and data/matches.parquet in the browser,
+// using DuckDB-WASM. Open it through a web server (see CONTRIBUTING.md), and be online:
+// DuckDB downloads its Parquet reader the first time the page runs.
 import * as duckdb from 'https://cdn.jsdelivr.net/npm/@duckdb/duckdb-wasm@1.29.0/+esm';
 const status = document.getElementById('status'), out = document.getElementById('out');
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const link = (id, name) => '<a href="index.html#p-' + esc(id) + '">' + esc(name) + '</a>';
+const overs = balls => Math.floor(balls / 6) + '.' + (balls % 6);
 try {
   const bundle = await duckdb.selectBundle(duckdb.getJsDelivrBundles());
   const workerUrl = URL.createObjectURL(new Blob([`importScripts("${bundle.mainWorker}");`], { type: 'text/javascript' }));
@@ -40,25 +36,152 @@ try {
     await db.registerFileURL(f + '.parquet', new URL('../data/' + f + '.parquet', location.href).href, duckdb.DuckDBDataProtocol.HTTP, false);
   const conn = await db.connect();
   const q = async sql => (await conn.query(sql)).toArray().map(r => r.toJSON());
+  // Two short names for the data. Super overs are left out of the scorecards.
+  // n puts the balls of an innings in order (seq restarts every over).
+  await conn.query(`CREATE VIEW matches AS SELECT * FROM 'matches.parquet'`);
+  await conn.query(`CREATE VIEW balls AS SELECT * REPLACE (CAST(innings AS INT) AS innings, CAST(over AS INT) AS over,
+    CAST(ball AS INT) AS ball, CAST(seq AS INT) AS seq,
+    CAST(batter_runs AS INT) AS batter_runs, CAST(extras AS INT) AS extras, CAST(total_runs AS INT) AS total_runs,
+    CAST(wides AS INT) AS wides, CAST(noballs AS INT) AS noballs, CAST(byes AS INT) AS byes, CAST(legbyes AS INT) AS legbyes,
+    CAST(penalty AS INT) AS penalty, CAST(bowler_wickets AS INT) AS bowler_wickets), CAST(over * 100 + seq AS INT) AS n FROM 'balls.parquet' WHERE NOT super_over`);
   status.textContent = 'Database ready.';
 
-  const seasons = await q("SELECT DISTINCT season FROM 'matches.parquet' ORDER BY season DESC");
+  const seasons = await q(`SELECT DISTINCT season FROM matches ORDER BY season DESC`);
   const sSel = document.getElementById('season'), mSel = document.getElementById('match');
-  sSel.innerHTML = seasons.map(s => '<option>' + s.season + '</option>').join('');
+  sSel.innerHTML = seasons.map(s => '<option>' + esc(s.season) + '</option>').join('');
+
   async function loadMatches() {
-    const ms = await q(`SELECT match_id, CAST(date AS VARCHAR) AS d, team1, team2 FROM 'matches.parquet' WHERE season = '${sSel.value}' ORDER BY date`);
-    mSel.innerHTML = ms.map(m => '<option value="' + m.match_id + '">' + m.d + ': ' + m.team1 + ' v ' + m.team2 + '</option>').join('');
+    const ms = await q(`SELECT match_id, CAST(date AS VARCHAR) AS d, team1, team2 FROM matches
+      WHERE season = '${sSel.value}' AND match_id IN (SELECT match_id FROM balls) ORDER BY date, match_id`);
+    mSel.innerHTML = ms.map(m => '<option value="' + esc(m.match_id) + '">' + esc(m.d + ': ' + m.team1 + ' v ' + m.team2) + '</option>').join('');
     showMatch();
   }
-  async function showMatch() {
-    const id = Number(mSel.value);
-    // Starting point: innings totals for the match. Replace with the scorecards, worm chart and ball log above.
-    const inns = await q(`SELECT innings, batting_team, SUM(total_runs) AS runs, SUM(wicket) AS wkts, SUM(legal) AS balls
-      FROM 'balls.parquet' WHERE match_id = ${id} AND super_over = 0 GROUP BY 1, 2 ORDER BY 1`);
-    out.innerHTML = '<table><tr><th class="l">Innings</th><th class="l">Team</th><th>Score</th><th>Overs</th></tr>'
-      + inns.map(i => '<tr><td class="l">' + i.innings + '</td><td class="l">' + i.batting_team + '</td><td>' + i.runs + '/' + i.wkts + '</td><td>'
-      + Math.floor(Number(i.balls) / 6) + '.' + Number(i.balls) % 6 + '</td></tr>').join('') + '</table>';
+
+  // One line on the result, plus the venue, toss and player of the match.
+  async function summary(id) {
+    const [m] = await q(`SELECT CAST(date AS VARCHAR) AS d, venue, city, toss_winner, toss_decision, winner, result, method,
+      CAST(win_by_runs AS INT) AS by_runs, CAST(win_by_wickets AS INT) AS by_wkts, player_of_match FROM matches WHERE match_id = '${id}'`);
+    let result = m.result === 'no result' ? 'No result' : m.result === 'tie' ? 'Match tied' + (m.winner ? ' (' + m.winner + ' won the super over)' : '')
+      : m.winner + ' won by ' + (m.by_runs ? m.by_runs + ' runs' : m.by_wkts + ' wickets');
+    if (m.method) result += ' (' + m.method + ')';
+    return '<h2>' + esc(result) + '</h2><p class="muted">' + esc(m.d + ' · ' + m.venue + (m.city ? ', ' + m.city : '')) + '<br>'
+      + esc(m.toss_winner + ' won the toss and chose to ' + m.toss_decision + '.') + (m.player_of_match ? ' Player of the match: ' + esc(m.player_of_match) + '.' : '') + '</p>';
   }
+
+ // Batting scorecard for every innings of the match, in batting order.
+  async function batting(id) {
+    return q(`WITH m AS (SELECT * FROM balls WHERE match_id = '${id}'),
+      seen AS (SELECT innings, batter_id AS id, batter AS name, n * 2 AS pos FROM m
+               UNION ALL SELECT innings, non_striker_id, non_striker, n * 2 + 1 FROM m),
+      lineup AS (SELECT innings, id, ANY_VALUE(name) AS name, MIN(pos) AS pos FROM seen GROUP BY innings, id),
+      stats AS (SELECT innings, batter_id AS id, SUM(batter_runs) AS runs, COUNT(*) FILTER (WHERE wides = 0) AS balls,
+                COUNT(*) FILTER (WHERE batter_runs = 4 AND NOT non_boundary) AS fours,
+                COUNT(*) FILTER (WHERE batter_runs = 6 AND NOT non_boundary) AS sixes FROM m GROUP BY innings, batter_id),
+      outs AS (SELECT innings, player_out_id AS id, ANY_VALUE(wicket_kind) AS kind, ANY_VALUE(fielders) AS fielders,
+               ANY_VALUE(bowler) AS bowler FROM m WHERE COALESCE(player_out_id, '') <> '' GROUP BY innings, player_out_id)
+      SELECT l.innings, l.id, l.name, CAST(COALESCE(s.runs, 0) AS INT) AS runs, CAST(COALESCE(s.balls, 0) AS INT) AS balls,
+        CAST(COALESCE(s.fours, 0) AS INT) AS fours, CAST(COALESCE(s.sixes, 0) AS INT) AS sixes, o.kind, o.fielders, o.bowler
+      FROM lineup l LEFT JOIN stats s USING (innings, id) LEFT JOIN outs o USING (innings, id)
+      ORDER BY l.innings, l.pos`);
+  }
+  function howOut(b) {
+    const f = (b.fielders || '').replace(/;/g, '/'), w = b.bowler;
+    switch (b.kind || '') {
+      case '': return 'not out';
+      case 'caught': return 'c ' + f + ' b ' + w;
+      case 'caught and bowled': return 'c & b ' + w;
+      case 'bowled': return 'b ' + w;
+      case 'lbw': return 'lbw b ' + w;
+      case 'stumped': return 'st ' + f + ' b ' + w;
+      case 'run out': return 'run out' + (f ? ' (' + f + ')' : '');
+      case 'hit wicket': return 'hit wicket b ' + w;
+      default: return b.kind;
+    }
+  }
+  function battingTable(rows) {
+    return '<table><tr><th class="l">Batter</th><th class="l">How out</th><th>Runs</th><th>Balls</th><th>4s</th><th>6s</th><th>Strike rate</th></tr>'
+      + rows.map(b => '<tr><td class="l">' + link(b.id, b.name) + '</td><td class="l muted">' + esc(howOut(b)) + '</td><td><b>' + b.runs + '</b></td><td>'
+        + b.balls + '</td><td>' + b.fours + '</td><td>' + b.sixes + '</td><td>' + (b.balls ? (100 * b.runs / b.balls).toFixed(1) : '–') + '</td></tr>').join('')
+      + '</table>';
+  }
+
+  // Bowling figures for every innings, in the order the bowlers came on.
+  async function bowling(id) {
+    return q(`SELECT innings, bowler_id AS id, ANY_VALUE(bowler) AS name, MIN(n) AS first,
+        CAST(COUNT(*) FILTER (WHERE legal) AS INT) AS balls,
+        CAST(SUM(total_runs - byes - legbyes - penalty) AS INT) AS runs,
+        CAST(SUM(bowler_wickets) AS INT) AS wkts,
+        CAST(COUNT(*) FILTER (WHERE legal AND total_runs = 0) AS INT) AS dots,
+        CAST(SUM(wides) AS INT) AS wides, CAST(SUM(noballs) AS INT) AS noballs
+      FROM balls WHERE match_id = '${id}' GROUP BY innings, bowler_id ORDER BY innings, first`);
+  }
+  function bowlingTable(rows) {
+    return '<table><tr><th class="l">Bowler</th><th>Overs</th><th>Runs</th><th>Wickets</th><th>Economy</th><th>Dots</th><th>Wides</th><th>No-balls</th></tr>'
+      + rows.map(b => '<tr><td class="l">' + link(b.id, b.name) + '</td><td>' + overs(b.balls) + '</td><td>' + b.runs + '</td><td><b>' + b.wkts + '</b></td><td>'
+        + (b.balls ? (6 * b.runs / b.balls).toFixed(2) : '–') + '</td><td>' + b.dots + '</td><td>' + b.wides + '</td><td>' + b.noballs + '</td></tr>').join('')
+      + '</table>';
+  }
+
+  // Worm chart: each innings' total after every over.
+  async function worm(id, inns) {
+    const rows = await q(`SELECT innings, over, CAST(SUM(total_runs) AS INT) AS r FROM balls WHERE match_id = '${id}' GROUP BY innings, over ORDER BY innings, over`);
+    const W = 700, H = 300, L = 50, R = 20, T = 20, B = 40, colors = ['#0C5394', '#B8914A'];
+    const lines = inns.map(i => { let c = 0; return [[0, 0]].concat(rows.filter(r => r.innings === i.innings).map(r => [r.over + 1, c += r.r])); });
+    const maxR = Math.max(10, ...lines.flat().map(p => p[1])), maxO = 20;
+    const x = o => L + o * (W - L - R) / maxO, y = r => H - B - r * (H - T - B) / maxR;
+    let svg = `<svg viewBox="0 0 ${W} ${H}" width="100%" style="max-width:760px">`
+      + `<line x1="${L}" y1="${T}" x2="${L}" y2="${H - B}" stroke="#999"/><line x1="${L}" y1="${H - B}" x2="${W - R}" y2="${H - B}" stroke="#999"/>`;
+    for (let o = 0; o <= 20; o += 5) svg += `<text x="${x(o)}" y="${H - B + 18}" font-size="12" text-anchor="middle" fill="#5d6878">${o}</text>`;
+    for (const f of [0, 0.25, 0.5, 0.75, 1]) { const v = Math.round(maxR * f); svg += `<text x="${L - 8}" y="${y(v) + 4}" font-size="12" text-anchor="end" fill="#5d6878">${v}</text>`; }
+    svg += `<text x="${(L + W - R) / 2}" y="${H - 4}" font-size="12" text-anchor="middle" fill="#5d6878">Overs</text>`;
+    lines.forEach((pts, i) => svg += `<polyline points="${pts.map(p => x(p[0]) + ',' + y(p[1])).join(' ')}" fill="none" stroke="${colors[i % 2]}" stroke-width="2.5"/>`);
+    svg += '</svg>';
+    return '<h2>Worm chart</h2>' + svg + '<p>' + inns.map((i, k) => `<span style="color:${colors[k % 2]};margin-right:16px">● ${esc(i.batting_team)}</span>`).join('') + '</p>';
+  }
+  // Ball-by-ball log for one over.
+  async function ballLog(id) {
+    const inn = document.getElementById('log-inn').value, ov = document.getElementById('log-over').value;
+    const balls = await q(`SELECT over, ball, bowler, batter, batter_runs AS runs, extras, wides, noballs, byes, legbyes,
+        wicket_kind, player_out FROM balls WHERE match_id = '${id}' AND innings = ${Number(inn)} AND over = ${Number(ov)} ORDER BY seq`);
+    document.getElementById('log').innerHTML = '<table><tr><th class="l">Ball</th><th class="l">Bowler to batter</th><th class="l">What happened</th></tr>'
+      + balls.map(b => {
+        const bits = [];
+        if (b.wides) bits.push(b.wides + ' wide' + (b.wides > 1 ? 's' : ''));
+        if (b.noballs) bits.push('no-ball');
+        if (b.byes) bits.push(b.byes + ' bye' + (b.byes > 1 ? 's' : ''));
+        if (b.legbyes) bits.push(b.legbyes + ' leg bye' + (b.legbyes > 1 ? 's' : ''));
+        if (b.runs || !bits.length) bits.unshift(b.runs === 4 ? 'FOUR' : b.runs === 6 ? 'SIX' : b.runs + ' run' + (b.runs === 1 ? '' : 's'));
+        if (b.wicket_kind) bits.push('<b>OUT</b>, ' + esc(b.player_out) + ' ' + esc(b.wicket_kind));
+        return '<tr><td class="l">' + b.over + '.' + b.ball + '</td><td class="l">' + esc(b.bowler + ' to ' + b.batter) + '</td><td class="l">' + bits.join(', ') + '</td></tr>';
+      }).join('') + '</table>';
+  }
+
+  async function showMatch() {
+    const id = mSel.value;
+    let html = await summary(id);
+    const inns = await q(`SELECT innings, batting_team, CAST(SUM(total_runs) AS INT) AS runs,
+        CAST(COUNT(*) FILTER (WHERE wicket AND wicket_kind <> 'retired hurt') AS INT) AS wkts,
+        CAST(COUNT(*) FILTER (WHERE legal) AS INT) AS balls, CAST(SUM(extras) AS INT) AS extras
+      FROM balls WHERE match_id = '${id}' GROUP BY innings, batting_team ORDER BY innings`);
+      const bat = await batting(id);
+      const bowl = await bowling(id);
+    for (const inn of inns) {
+      html += '<h2>' + esc(inn.batting_team) + ': ' + inn.runs + '/' + inn.wkts + ' (' + overs(inn.balls) + ' overs)</h2>';
+         html += battingTable(bat.filter(b => b.innings === inn.innings)) + '<p class="muted">Extras: ' + inn.extras + '</p>';
+      html += bowlingTable(bowl.filter(b => b.innings === inn.innings));
+    }
+    html += await worm(id, inns);
+    html += '<h2>Ball by ball</h2><div class="filters"><label>Innings <select id="log-inn">'
+      + inns.map(i => '<option value="' + i.innings + '">' + esc(i.batting_team) + '</option>').join('')
+      + '</select></label><label>Over <select id="log-over">'
+      + Array.from({ length: 20 }, (_, o) => '<option value="' + o + '">' + (o + 1) + '</option>').join('')
+      + '</select></label></div><div id="log"></div>';
+    out.innerHTML = html;
+    document.getElementById('log-inn').onchange = () => ballLog(id);
+    document.getElementById('log-over').onchange = () => ballLog(id);
+    ballLog(id);
+  }
+
   sSel.onchange = loadMatches; mSel.onchange = showMatch; loadMatches();
 } catch (e) {
   status.textContent = 'Could not start the database: ' + e.message + ' (check you opened the page through a web server and are online).';
@@ -66,3 +189,4 @@ try {
 </script>
 </body>
 </html>
+ 
